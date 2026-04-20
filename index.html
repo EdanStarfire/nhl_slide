@@ -1,0 +1,735 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>NHL 2025-26 Standings Race</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  background: #0c0c14;
+  color: #e0e0f0;
+  font-family: system-ui, 'Segoe UI', sans-serif;
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  overflow: hidden;
+}
+#header {
+  background: #12121e;
+  border-bottom: 1px solid #1c1c2e;
+  padding: 0 16px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-shrink: 0;
+  height: 50px;
+}
+#title {
+  font-size: 14px;
+  font-weight: 600;
+  color: #fff;
+  white-space: nowrap;
+  letter-spacing: 0.02em;
+}
+#controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+}
+button {
+  background: #2563eb;
+  color: #fff;
+  border: none;
+  padding: 4px 13px;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  line-height: 22px;
+}
+button:hover { background: #3b82f6; }
+#resetBtn { background: #1e1e30; color: #888; }
+#resetBtn:hover { background: #252538; color: #ccc; }
+#scrubber {
+  flex: 1;
+  height: 4px;
+  accent-color: #2563eb;
+  cursor: pointer;
+  min-width: 80px;
+}
+#dateDisplay {
+  font-size: 11px;
+  color: #556;
+  min-width: 95px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+#selectedChip {
+  display: none;
+  align-items: center;
+  gap: 5px;
+  background: rgba(255,255,255,0.06);
+  border: 1px solid rgba(255,255,255,0.1);
+  border-radius: 20px;
+  padding: 2px 10px 2px 7px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+}
+#selectedChip:hover { background: rgba(255,255,255,0.1); }
+#selectedDot {
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+select {
+  background: #1e1e30;
+  color: #aaa;
+  border: 1px solid #2a2a44;
+  padding: 3px 6px;
+  border-radius: 4px;
+  font-size: 11px;
+}
+#main {
+  flex: 1;
+  display: flex;
+  overflow: hidden;
+  min-height: 0;
+}
+#left-panel {
+  width: 28px;
+  flex-shrink: 0;
+  background: #0c0c14;
+  border-right: 1px solid #171728;
+  z-index: 10;
+}
+#scroll-area {
+  flex: 1;
+  overflow-x: auto;
+  overflow-y: hidden;
+  position: relative;
+  cursor: pointer;
+}
+#scroll-area::-webkit-scrollbar { height: 6px; }
+#scroll-area::-webkit-scrollbar-track { background: #0c0c14; }
+#scroll-area::-webkit-scrollbar-thumb { background: #2a2a44; border-radius: 3px; }
+#right-panel {
+  width: 62px;
+  flex-shrink: 0;
+  background: #0c0c14;
+  border-left: 1px solid #171728;
+  z-index: 10;
+  overflow: hidden;
+  cursor: pointer;
+}
+canvas { display: block; }
+</style>
+</head>
+<body>
+
+<div id="header">
+  <div id="title">NHL 2025-26 &nbsp;&middot;&nbsp; Standings Race</div>
+  <div id="controls">
+    <button id="playBtn">&#9654; Play</button>
+    <button id="resetBtn">&#8635;</button>
+    <input type="range" id="scrubber" min="0" max="0" value="0">
+    <div id="dateDisplay">&mdash;</div>
+    <div id="selectedChip" title="Click to deselect">
+      <div id="selectedDot"></div>
+      <span id="selectedName"></span>
+    </div>
+    <select id="speedSelect">
+      <option value="0.25">1/4x</option>
+      <option value="0.5">1/2x</option>
+      <option value="1" selected>1x</option>
+      <option value="2">2x</option>
+      <option value="4">4x</option>
+      <option value="8">8x</option>
+    </select>
+  </div>
+</div>
+
+<div id="main">
+  <div id="left-panel"><canvas id="leftCanvas"></canvas></div>
+  <div id="scroll-area"><canvas id="mainCanvas"></canvas></div>
+  <div id="right-panel"><canvas id="rightCanvas"></canvas></div>
+</div>
+
+<script>
+'use strict';
+
+const RAW_GAMES = [["2025-10-07","Chicago Blackhawks",2,"Florida Panthers",3,"Regulation"],["2025-10-07","Pittsburgh Penguins",3,"New York Rangers",0,"Regulation"],["2025-10-07","Colorado Avalanche",4,"Los Angeles Kings",1,"Regulation"],["2025-10-08","Montreal Canadiens",2,"Toronto Maple Leafs",5,"Regulation"],["2025-10-08","Boston Bruins",3,"Washington Capitals",1,"Regulation"],["2025-10-08","Calgary Flames",4,"Edmonton Oilers",3,"SO"],["2025-10-08","Los Angeles Kings",6,"Vegas Golden Knights",5,"SO"],["2025-10-09","Chicago Blackhawks",3,"Boston Bruins",4,"OT"],["2025-10-09","New York Rangers",4,"Buffalo Sabres",0,"Regulation"],["2025-10-09","Montreal Canadiens",5,"Detroit Red Wings",1,"Regulation"],["2025-10-09","Ottawa Senators",5,"Tampa Bay Lightning",4,"Regulation"],["2025-10-09","Philadelphia Flyers",1,"Florida Panthers",2,"Regulation"],["2025-10-09","New York Islanders",3,"Pittsburgh Penguins",4,"Regulation"],["2025-10-09","New Jersey Devils",3,"Carolina Hurricanes",6,"Regulation"],["2025-10-09","Minnesota Wild",5,"St. Louis Blues",0,"Regulation"],["2025-10-09","Columbus Blue Jackets",1,"Nashville Predators",2,"Regulation"],["2025-10-09","Dallas Stars",5,"Winnipeg Jets",4,"Regulation"],["2025-10-09","Utah Mammoth",1,"Colorado Avalanche",2,"Regulation"],["2025-10-09","Calgary Flames",1,"Vancouver Canucks",5,"Regulation"],["2025-10-09","Vegas Golden Knights",4,"San Jose Sharks",3,"OT"],["2025-10-09","Anaheim Ducks",1,"Seattle Kraken",3,"Regulation"],["2025-10-11","Los Angeles Kings",2,"Winnipeg Jets",3,"Regulation"],["2025-10-11","St. Louis Blues",4,"Calgary Flames",2,"Regulation"],["2025-10-11","Buffalo Sabres",1,"Boston Bruins",3,"Regulation"],["2025-10-11","Toronto Maple Leafs",3,"Detroit Red Wings",6,"Regulation"],["2025-10-11","New Jersey Devils",5,"Tampa Bay Lightning",3,"Regulation"],["2025-10-11","Ottawa Senators",2,"Florida Panthers",6,"Regulation"],["2025-10-11","Washington Capitals",4,"New York Islanders",2,"Regulation"],["2025-10-11","New York Rangers",6,"Pittsburgh Penguins",1,"Regulation"],["2025-10-11","Philadelphia Flyers",3,"Carolina Hurricanes",4,"OT"],["2025-10-11","Montreal Canadiens",3,"Chicago Blackhawks",2,"Regulation"],["2025-10-11","Utah Mammoth",3,"Nashville Predators",2,"OT"],["2025-10-11","Columbus Blue Jackets",7,"Minnesota Wild",4,"Regulation"],["2025-10-11","Dallas Stars",5,"Colorado Avalanche",4,"SO"],["2025-10-11","Vancouver Canucks",1,"Edmonton Oilers",3,"Regulation"],["2025-10-11","Anaheim Ducks",7,"San Jose Sharks",6,"OT"],["2025-10-11","Vegas Golden Knights",1,"Seattle Kraken",2,"OT"],["2025-10-12","Washington Capitals",1,"New York Rangers",0,"Regulation"],["2025-10-13","Colorado Avalanche",3,"Buffalo Sabres",1,"Regulation"],["2025-10-13","Tampa Bay Lightning",4,"Boston Bruins",3,"Regulation"],["2025-10-13","Nashville Predators",4,"Ottawa Senators",1,"Regulation"],["2025-10-13","Winnipeg Jets",5,"New York Islanders",2,"Regulation"],["2025-10-13","Detroit Red Wings",3,"Toronto Maple Leafs",2,"Regulation"],["2025-10-13","Florida Panthers",2,"Philadelphia Flyers",5,"Regulation"],["2025-10-13","New Jersey Devils",3,"Columbus Blue Jackets",2,"Regulation"],["2025-10-13","St. Louis Blues",5,"Vancouver Canucks",2,"Regulation"],["2025-10-13","Los Angeles Kings",3,"Minnesota Wild",4,"SO"],["2025-10-13","Utah Mammoth",1,"Chicago Blackhawks",3,"Regulation"],["2025-10-14","Nashville Predators",4,"Toronto Maple Leafs",7,"Regulation"],["2025-10-14","Seattle Kraken",4,"Montreal Canadiens",5,"OT"],["2025-10-14","Edmonton Oilers",2,"New York Rangers",0,"Regulation"],["2025-10-14","Tampa Bay Lightning",2,"Washington Capitals",3,"OT"],["2025-10-14","Vegas Golden Knights",4,"Calgary Flames",2,"Regulation"],["2025-10-14","Minnesota Wild",2,"Dallas Stars",5,"Regulation"],["2025-10-14","Carolina Hurricanes",5,"San Jose Sharks",1,"Regulation"],["2025-10-14","Pittsburgh Penguins",3,"Anaheim Ducks",4,"Regulation"],["2025-10-15","Ottawa Senators",4,"Buffalo Sabres",8,"Regulation"],["2025-10-15","Florida Panthers",1,"Detroit Red Wings",4,"Regulation"],["2025-10-15","Chicago Blackhawks",8,"St. Louis Blues",3,"Regulation"],["2025-10-15","Calgary Flames",1,"Utah Mammoth",3,"Regulation"],["2025-10-16","New York Rangers",1,"Toronto Maple Leafs",2,"OT"],["2025-10-16","Nashville Predators",2,"Montreal Canadiens",3,"OT"],["2025-10-16","Seattle Kraken",3,"Ottawa Senators",4,"SO"],["2025-10-16","Florida Panthers",1,"New Jersey Devils",3,"Regulation"],["2025-10-16","Winnipeg Jets",5,"Philadelphia Flyers",2,"Regulation"],["2025-10-16","Colorado Avalanche",4,"Columbus Blue Jackets",1,"Regulation"],["2025-10-16","Edmonton Oilers",2,"New York Islanders",4,"Regulation"],["2025-10-16","Vancouver Canucks",5,"Dallas Stars",3,"Regulation"],["2025-10-16","Boston Bruins",5,"Vegas Golden Knights",6,"Regulation"],["2025-10-16","Carolina Hurricanes",4,"Anaheim Ducks",1,"Regulation"],["2025-10-16","Pittsburgh Penguins",4,"Los Angeles Kings",2,"Regulation"],["2025-10-17","Tampa Bay Lightning",1,"Detroit Red Wings",2,"OT"],["2025-10-17","Minnesota Wild",1,"Washington Capitals",5,"Regulation"],["2025-10-17","Vancouver Canucks",3,"Chicago Blackhawks",2,"SO"],["2025-10-17","San Jose Sharks",3,"Utah Mammoth",6,"Regulation"],["2025-10-18","Florida Panthers",0,"Buffalo Sabres",3,"Regulation"],["2025-10-18","New York Islanders",5,"Ottawa Senators",4,"Regulation"],["2025-10-18","Edmonton Oilers",3,"New Jersey Devils",5,"Regulation"],["2025-10-18","Seattle Kraken",4,"Toronto Maple Leafs",3,"OT"],["2025-10-18","New York Rangers",4,"Montreal Canadiens",3,"Regulation"],["2025-10-18","Minnesota Wild",1,"Philadelphia Flyers",2,"OT"],["2025-10-18","Tampa Bay Lightning",2,"Columbus Blue Jackets",3,"Regulation"],["2025-10-18","Dallas Stars",1,"St. Louis Blues",3,"Regulation"],["2025-10-18","Nashville Predators",1,"Winnipeg Jets",4,"Regulation"],["2025-10-18","Boston Bruins",1,"Colorado Avalanche",4,"Regulation"],["2025-10-18","Carolina Hurricanes",4,"Los Angeles Kings",3,"OT"],["2025-10-18","Calgary Flames",1,"Vegas Golden Knights",6,"Regulation"],["2025-10-18","Pittsburgh Penguins",3,"San Jose Sharks",0,"Regulation"],["2025-10-19","Vancouver Canucks",4,"Washington Capitals",3,"Regulation"],["2025-10-19","Edmonton Oilers",2,"Detroit Red Wings",4,"Regulation"],["2025-10-19","Anaheim Ducks",1,"Chicago Blackhawks",2,"OT"],["2025-10-19","Boston Bruins",2,"Utah Mammoth",3,"Regulation"],["2025-10-20","Minnesota Wild",3,"New York Rangers",1,"Regulation"],["2025-10-20","Seattle Kraken",2,"Philadelphia Flyers",5,"Regulation"],["2025-10-20","Buffalo Sabres",2,"Montreal Canadiens",4,"Regulation"],["2025-10-20","Winnipeg Jets",2,"Calgary Flames",1,"Regulation"],["2025-10-20","Carolina Hurricanes",1,"Vegas Golden Knights",4,"Regulation"],["2025-10-21","New Jersey Devils",5,"Toronto Maple Leafs",2,"Regulation"],["2025-10-21","Edmonton Oilers",3,"Ottawa Senators",2,"OT"],["2025-10-21","San Jose Sharks",3,"New York Islanders",4,"Regulation"],["2025-10-21","Vancouver Canucks",1,"Pittsburgh Penguins",5,"Regulation"],["2025-10-21","Seattle Kraken",1,"Washington Capitals",4,"Regulation"],["2025-10-21","Florida Panthers",4,"Boston Bruins",3,"Regulation"],["2025-10-21","Los Angeles Kings",2,"St. Louis Blues",1,"OT"],["2025-10-21","Anaheim Ducks",5,"Nashville Predators",2,"Regulation"],["2025-10-21","Columbus Blue Jackets",5,"Dallas Stars",1,"Regulation"],["2025-10-21","Colorado Avalanche",3,"Utah Mammoth",4,"OT"],["2025-10-22","Minnesota Wild",1,"New Jersey Devils",4,"Regulation"],["2025-10-22","Detroit Red Wings",2,"Buffalo Sabres",4,"Regulation"],["2025-10-22","Montreal Canadiens",2,"Calgary Flames",1,"OT"],["2025-10-23","Chicago Blackhawks",3,"Tampa Bay Lightning",2,"Regulation"],["2025-10-23","Anaheim Ducks",7,"Boston Bruins",5,"Regulation"],["2025-10-23","Philadelphia Flyers",1,"Ottawa Senators",2,"Regulation"],["2025-10-23","Pittsburgh Penguins",5,"Florida Panthers",3,"Regulation"],["2025-10-23","Detroit Red Wings",2,"New York Islanders",7,"Regulation"],["2025-10-23","San Jose Sharks",6,"New York Rangers",5,"OT"],["2025-10-23","Utah Mammoth",7,"St. Louis Blues",4,"Regulation"],["2025-10-23","Vancouver Canucks",1,"Nashville Predators",2,"Regulation"],["2025-10-23","Seattle Kraken",3,"Winnipeg Jets",0,"Regulation"],["2025-10-23","Los Angeles Kings",3,"Dallas Stars",2,"OT"],["2025-10-23","Carolina Hurricanes",5,"Colorado Avalanche",4,"SO"],["2025-10-23","Montreal Canadiens",5,"Edmonton Oilers",6,"Regulation"],["2025-10-24","Toronto Maple Leafs",3,"Buffalo Sabres",5,"Regulation"],["2025-10-24","San Jose Sharks",1,"New Jersey Devils",3,"Regulation"],["2025-10-24","Washington Capitals",5,"Columbus Blue Jackets",1,"Regulation"],["2025-10-24","Calgary Flames",3,"Winnipeg Jets",5,"Regulation"],["2025-10-25","New York Islanders",3,"Philadelphia Flyers",4,"SO"],["2025-10-25","Colorado Avalanche",2,"Boston Bruins",3,"Regulation"],["2025-10-25","Anaheim Ducks",3,"Tampa Bay Lightning",4,"Regulation"],["2025-10-25","Buffalo Sabres",3,"Toronto Maple Leafs",4,"OT"],["2025-10-25","Vegas Golden Knights",0,"Florida Panthers",3,"Regulation"],["2025-10-25","Utah Mammoth",6,"Minnesota Wild",2,"Regulation"],["2025-10-25","St. Louis Blues",4,"Detroit Red Wings",6,"Regulation"],["2025-10-25","Columbus Blue Jackets",5,"Pittsburgh Penguins",4,"SO"],["2025-10-25","Ottawa Senators",7,"Washington Capitals",1,"Regulation"],["2025-10-25","Montreal Canadiens",4,"Vancouver Canucks",3,"Regulation"],["2025-10-25","Los Angeles Kings",4,"Nashville Predators",5,"SO"],["2025-10-25","Carolina Hurricanes",2,"Dallas Stars",3,"Regulation"],["2025-10-25","Edmonton Oilers",2,"Seattle Kraken",3,"Regulation"],["2025-10-26","Colorado Avalanche",3,"New Jersey Devils",4,"OT"],["2025-10-26","Vegas Golden Knights",1,"Tampa Bay Lightning",2,"OT"],["2025-10-26","San Jose Sharks",6,"Minnesota Wild",5,"OT"],["2025-10-26","Utah Mammoth",3,"Winnipeg Jets",2,"Regulation"],["2025-10-26","Los Angeles Kings",3,"Chicago Blackhawks",1,"Regulation"],["2025-10-26","Dallas Stars",3,"Nashville Predators",2,"Regulation"],["2025-10-26","New York Rangers",1,"Calgary Flames",5,"Regulation"],["2025-10-26","Edmonton Oilers",3,"Vancouver Canucks",4,"OT"],["2025-10-27","St. Louis Blues",3,"Pittsburgh Penguins",6,"Regulation"],["2025-10-27","Boston Bruins",2,"Ottawa Senators",7,"Regulation"],["2025-10-28","Pittsburgh Penguins",2,"Philadelphia Flyers",3,"SO"],["2025-10-28","Calgary Flames",3,"Toronto Maple Leafs",4,"Regulation"],["2025-10-28","Vegas Golden Knights",6,"Carolina Hurricanes",3,"Regulation"],["2025-10-28","Columbus Blue Jackets",4,"Buffalo Sabres",3,"OT"],["2025-10-28","Anaheim Ducks",3,"Florida Panthers",2,"SO"],["2025-10-28","New York Islanders",2,"Boston Bruins",5,"Regulation"],["2025-10-28","Tampa Bay Lightning",5,"Nashville Predators",2,"Regulation"],["2025-10-28","Winnipeg Jets",4,"Minnesota Wild",3,"OT"],["2025-10-28","Detroit Red Wings",5,"St. Louis Blues",2,"Regulation"],["2025-10-28","Washington Capitals",0,"Dallas Stars",1,"Regulation"],["2025-10-28","Ottawa Senators",3,"Chicago Blackhawks",7,"Regulation"],["2025-10-28","New Jersey Devils",4,"Colorado Avalanche",8,"Regulation"],["2025-10-28","Utah Mammoth",3,"Edmonton Oilers",6,"Regulation"],["2025-10-28","New York Rangers",2,"Vancouver Canucks",0,"Regulation"],["2025-10-28","Montreal Canadiens",4,"Seattle Kraken",3,"OT"],["2025-10-28","Los Angeles Kings",4,"San Jose Sharks",3,"Regulation"],["2025-10-29","Toronto Maple Leafs",3,"Columbus Blue Jackets",6,"Regulation"],["2025-10-30","Buffalo Sabres",3,"Boston Bruins",4,"OT"],["2025-10-30","Calgary Flames",3,"Ottawa Senators",4,"SO"],["2025-10-30","Dallas Stars",1,"Tampa Bay Lightning",2,"OT"],["2025-10-30","Nashville Predators",1,"Philadelphia Flyers",4,"Regulation"],["2025-10-30","New York Islanders",2,"Carolina Hurricanes",6,"Regulation"],["2025-10-30","Vancouver Canucks",4,"St. Louis Blues",3,"SO"],["2025-10-30","Pittsburgh Penguins",4,"Minnesota Wild",1,"Regulation"],["2025-10-30","Chicago Blackhawks",3,"Winnipeg Jets",6,"Regulation"],["2025-10-30","New York Rangers",4,"Edmonton Oilers",3,"OT"],["2025-10-30","New Jersey Devils",2,"San Jose Sharks",5,"Regulation"],["2025-10-30","Detroit Red Wings",4,"Los Angeles Kings",3,"SO"],["2025-10-31","Colorado Avalanche",4,"Vegas Golden Knights",2,"Regulation"],["2025-10-31","New York Islanders",3,"Washington Capitals",1,"Regulation"],["2025-10-31","Detroit Red Wings",2,"Anaheim Ducks",5,"Regulation"],["2025-11-01","Carolina Hurricanes",1,"Boston Bruins",2,"Regulation"],["2025-11-01","Pittsburgh Penguins",2,"Winnipeg Jets",5,"Regulation"],["2025-11-01","Calgary Flames",2,"Nashville Predators",4,"Regulation"],["2025-11-01","Colorado Avalanche",2,"San Jose Sharks",3,"OT"],["2025-11-01","Dallas Stars",3,"Florida Panthers",4,"SO"],["2025-11-01","Washington Capitals",3,"Buffalo Sabres",4,"SO"],["2025-11-01","Ottawa Senators",3,"Montreal Canadiens",4,"OT"],["2025-11-01","Toronto Maple Leafs",5,"Philadelphia Flyers",2,"Regulation"],["2025-11-01","St. Louis Blues",2,"Columbus Blue Jackets",3,"Regulation"],["2025-11-01","Vancouver Canucks",2,"Minnesota Wild",5,"Regulation"],["2025-11-01","New Jersey Devils",4,"Los Angeles Kings",1,"Regulation"],["2025-11-01","Chicago Blackhawks",2,"Edmonton Oilers",3,"OT"],["2025-11-01","New York Rangers",3,"Seattle Kraken",2,"OT"],["2025-11-02","Tampa Bay Lightning",4,"Utah Mammoth",2,"Regulation"],["2025-11-02","Columbus Blue Jackets",2,"New York Islanders",3,"Regulation"],["2025-11-02","Calgary Flames",2,"Philadelphia Flyers",1,"Regulation"],["2025-11-02","New Jersey Devils",1,"Anaheim Ducks",4,"Regulation"],["2025-11-02","Detroit Red Wings",3,"San Jose Sharks",2,"SO"],["2025-11-03","Pittsburgh Penguins",3,"Toronto Maple Leafs",4,"Regulation"],["2025-11-03","Edmonton Oilers",2,"St. Louis Blues",3,"Regulation"],["2025-11-03","Vancouver Canucks",5,"Nashville Predators",4,"OT"],["2025-11-03","Chicago Blackhawks",1,"Seattle Kraken",3,"Regulation"],["2025-11-04","Utah Mammoth",2,"Buffalo Sabres",1,"OT"],["2025-11-04","Philadelphia Flyers",5,"Montreal Canadiens",4,"SO"],["2025-11-04","Boston Bruins",4,"New York Islanders",3,"SO"],["2025-11-04","Carolina Hurricanes",3,"New York Rangers",0,"Regulation"],["2025-11-04","Edmonton Oilers",3,"Dallas Stars",4,"SO"],["2025-11-04","Nashville Predators",2,"Minnesota Wild",3,"OT"],["2025-11-04","Tampa Bay Lightning",2,"Colorado Avalanche",3,"Regulation"],["2025-11-04","Detroit Red Wings",0,"Vegas Golden Knights",1,"Regulation"],["2025-11-04","Florida Panthers",3,"Anaheim Ducks",7,"Regulation"],["2025-11-04","Winnipeg Jets",0,"Los Angeles Kings",3,"Regulation"],["2025-11-05","Utah Mammoth",3,"Toronto Maple Leafs",5,"Regulation"],["2025-11-05","St. Louis Blues",1,"Washington Capitals",6,"Regulation"],["2025-11-05","Columbus Blue Jackets",1,"Calgary Flames",5,"Regulation"],["2025-11-05","Chicago Blackhawks",5,"Vancouver Canucks",2,"Regulation"],["2025-11-05","San Jose Sharks",6,"Seattle Kraken",1,"Regulation"],["2025-11-06","Ottawa Senators",2,"Boston Bruins",3,"OT"],["2025-11-06","St. Louis Blues",3,"Buffalo Sabres",0,"Regulation"],["2025-11-06","Montreal Canadiens",3,"New Jersey Devils",4,"OT"],["2025-11-06","Minnesota Wild",3,"Carolina Hurricanes",4,"Regulation"],["2025-11-06","Washington Capitals",3,"Pittsburgh Penguins",5,"Regulation"],["2025-11-06","Philadelphia Flyers",3,"Nashville Predators",1,"Regulation"],["2025-11-06","Anaheim Ducks",7,"Dallas Stars",5,"Regulation"],["2025-11-06","Tampa Bay Lightning",6,"Vegas Golden Knights",3,"Regulation"],["2025-11-06","Florida Panthers",5,"Los Angeles Kings",2,"Regulation"],["2025-11-07","New York Rangers",4,"Detroit Red Wings",1,"Regulation"],["2025-11-07","Minnesota Wild",5,"New York Islanders",2,"Regulation"],["2025-11-07","Chicago Blackhawks",4,"Calgary Flames",0,"Regulation"],["2025-11-07","Winnipeg Jets",1,"San Jose Sharks",2,"Regulation"],["2025-11-08","Pittsburgh Penguins",1,"New Jersey Devils",2,"SO"],["2025-11-08","Ottawa Senators",3,"Philadelphia Flyers",2,"OT"],["2025-11-08","Dallas Stars",5,"Nashville Predators",4,"Regulation"],["2025-11-08","Boston Bruins",5,"Toronto Maple Leafs",3,"Regulation"],["2025-11-08","Utah Mammoth",2,"Montreal Canadiens",6,"Regulation"],["2025-11-08","Washington Capitals",2,"Tampa Bay Lightning",3,"Regulation"],["2025-11-08","New York Islanders",5,"New York Rangers",0,"Regulation"],["2025-11-08","Buffalo Sabres",3,"Carolina Hurricanes",6,"Regulation"],["2025-11-08","Seattle Kraken",4,"St. Louis Blues",3,"OT"],["2025-11-08","Colorado Avalanche",9,"Edmonton Oilers",1,"Regulation"],["2025-11-08","Columbus Blue Jackets",3,"Vancouver Canucks",4,"Regulation"],["2025-11-08","Anaheim Ducks",4,"Vegas Golden Knights",3,"OT"],["2025-11-08","Florida Panthers",1,"San Jose Sharks",3,"Regulation"],["2025-11-09","Chicago Blackhawks",5,"Detroit Red Wings",1,"Regulation"],["2025-11-09","Los Angeles Kings",3,"Pittsburgh Penguins",2,"Regulation"],["2025-11-09","Carolina Hurricanes",5,"Toronto Maple Leafs",4,"Regulation"],["2025-11-09","Utah Mammoth",2,"Ottawa Senators",4,"Regulation"],["2025-11-09","Seattle Kraken",1,"Dallas Stars",2,"Regulation"],["2025-11-09","Calgary Flames",0,"Minnesota Wild",2,"Regulation"],["2025-11-09","Colorado Avalanche",5,"Vancouver Canucks",4,"OT"],["2025-11-09","Winnipeg Jets",1,"Anaheim Ducks",4,"Regulation"],["2025-11-10","New York Islanders",3,"New Jersey Devils",2,"OT"],["2025-11-10","Nashville Predators",3,"New York Rangers",6,"Regulation"],["2025-11-10","Columbus Blue Jackets",4,"Edmonton Oilers",5,"OT"],["2025-11-10","Florida Panthers",3,"Vegas Golden Knights",2,"Regulation"],["2025-11-11","Toronto Maple Leafs",3,"Boston Bruins",5,"Regulation"],["2025-11-11","Los Angeles Kings",5,"Montreal Canadiens",1,"Regulation"],["2025-11-11","Dallas Stars",3,"Ottawa Senators",2,"OT"],["2025-11-11","Washington Capitals",4,"Carolina Hurricanes",1,"Regulation"],["2025-11-11","Calgary Flames",2,"St. Louis Blues",3,"Regulation"],["2025-11-11","San Jose Sharks",2,"Minnesota Wild",1,"OT"],["2025-11-11","Anaheim Ducks",1,"Colorado Avalanche",4,"Regulation"],["2025-11-11","Winnipeg Jets",5,"Vancouver Canucks",3,"Regulation"],["2025-11-11","Columbus Blue Jackets",2,"Seattle Kraken",1,"SO"],["2025-11-12","New York Rangers",7,"Tampa Bay Lightning",3,"Regulation"],["2025-11-12","Edmonton Oilers",2,"Philadelphia Flyers",1,"OT"],["2025-11-12","Buffalo Sabres",2,"Utah Mammoth",5,"Regulation"],["2025-11-12","New Jersey Devils",4,"Chicago Blackhawks",3,"OT"],["2025-11-13","Los Angeles Kings",4,"Toronto Maple Leafs",3,"OT"],["2025-11-13","Dallas Stars",7,"Montreal Canadiens",0,"Regulation"],["2025-11-13","Boston Bruins",3,"Ottawa Senators",5,"Regulation"],["2025-11-13","Anaheim Ducks",3,"Detroit Red Wings",6,"Regulation"],["2025-11-13","Washington Capitals",3,"Florida Panthers",6,"Regulation"],["2025-11-13","Edmonton Oilers",4,"Columbus Blue Jackets",5,"Regulation"],["2025-11-13","Buffalo Sabres",3,"Colorado Avalanche",6,"Regulation"],["2025-11-13","San Jose Sharks",0,"Calgary Flames",2,"Regulation"],["2025-11-13","New York Islanders",4,"Vegas Golden Knights",3,"OT"],["2025-11-13","Winnipeg Jets",3,"Seattle Kraken",5,"Regulation"],["2025-11-14","Pittsburgh Penguins",1,"Nashville Predators",2,"OT"],["2025-11-14","Vancouver Canucks",3,"Carolina Hurricanes",4,"OT"],["2025-11-14","Philadelphia Flyers",6,"St. Louis Blues",5,"SO"],["2025-11-14","New York Islanders",3,"Utah Mammoth",2,"OT"],["2025-11-15","Tampa Bay Lightning",3,"Florida Panthers",1,"Regulation"],["2025-11-15","Anaheim Ducks",0,"Minnesota Wild",2,"Regulation"],["2025-11-15","Boston Bruins",3,"Montreal Canadiens",2,"Regulation"],["2025-11-15","Los Angeles Kings",1,"Ottawa Senators",0,"Regulation"],["2025-11-15","Buffalo Sabres",5,"Detroit Red Wings",4,"OT"],["2025-11-15","New Jersey Devils",3,"Washington Capitals",2,"SO"],["2025-11-15","Edmonton Oilers",4,"Carolina Hurricanes",3,"OT"],["2025-11-15","New York Rangers",2,"Columbus Blue Jackets",1,"SO"],["2025-11-15","Toronto Maple Leafs",2,"Chicago Blackhawks",3,"Regulation"],["2025-11-15","Vegas Golden Knights",4,"St. Louis Blues",1,"Regulation"],["2025-11-15","Philadelphia Flyers",1,"Dallas Stars",5,"Regulation"],["2025-11-15","Winnipeg Jets",4,"Calgary Flames",3,"SO"],["2025-11-15","San Jose Sharks",1,"Seattle Kraken",4,"Regulation"],["2025-11-16","Nashville Predators",0,"Pittsburgh Penguins",4,"Regulation"],["2025-11-16","Vancouver Canucks",6,"Tampa Bay Lightning",2,"Regulation"],["2025-11-16","Vegas Golden Knights",2,"Minnesota Wild",3,"OT"],["2025-11-16","Detroit Red Wings",2,"New York Rangers",1,"Regulation"],["2025-11-16","New York Islanders",1,"Colorado Avalanche",4,"Regulation"],["2025-11-17","Carolina Hurricanes",3,"Boston Bruins",1,"Regulation"],["2025-11-17","Edmonton Oilers",1,"Buffalo Sabres",5,"Regulation"],["2025-11-17","Vancouver Canucks",5,"Florida Panthers",8,"Regulation"],["2025-11-17","Los Angeles Kings",1,"Washington Capitals",2,"Regulation"],["2025-11-17","Montreal Canadiens",3,"Columbus Blue Jackets",4,"SO"],["2025-11-17","Utah Mammoth",2,"Anaheim Ducks",3,"OT"],["2025-11-18","St. Louis Blues",2,"Toronto Maple Leafs",3,"OT"],["2025-11-18","Seattle Kraken",2,"Detroit Red Wings",4,"Regulation"],["2025-11-18","New Jersey Devils",1,"Tampa Bay Lightning",5,"Regulation"],["2025-11-18","New York Islanders",3,"Dallas Stars",2,"Regulation"],["2025-11-18","Columbus Blue Jackets",2,"Winnipeg Jets",5,"Regulation"],["2025-11-18","Calgary Flames",2,"Chicago Blackhawks",5,"Regulation"],["2025-11-18","New York Rangers",2,"Vegas Golden Knights",3,"Regulation"],["2025-11-18","Utah Mammoth",2,"San Jose Sharks",3,"OT"],["2025-11-19","Edmonton Oilers",4,"Washington Capitals",7,"Regulation"],["2025-11-19","Calgary Flames",6,"Buffalo Sabres",2,"Regulation"],["2025-11-19","Carolina Hurricanes",3,"Minnesota Wild",4,"SO"],["2025-11-19","Boston Bruins",3,"Anaheim Ducks",4,"Regulation"],["2025-11-20","Columbus Blue Jackets",3,"Toronto Maple Leafs",2,"OT"],["2025-11-20","Washington Capitals",8,"Montreal Canadiens",4,"Regulation"],["2025-11-20","New York Islanders",5,"Detroit Red Wings",0,"Regulation"],["2025-11-20","New Jersey Devils",0,"Florida Panthers",1,"Regulation"],["2025-11-20","St. Louis Blues",2,"Philadelphia Flyers",3,"OT"],["2025-11-20","Edmonton Oilers",1,"Tampa Bay Lightning",2,"OT"],["2025-11-20","Seattle Kraken",3,"Chicago Blackhawks",2,"Regulation"],["2025-11-20","New York Rangers",3,"Colorado Avalanche",6,"Regulation"],["2025-11-20","Vegas Golden Knights",4,"Utah Mammoth",1,"Regulation"],["2025-11-20","Dallas Stars",4,"Vancouver Canucks",2,"Regulation"],["2025-11-20","Ottawa Senators",3,"Anaheim Ducks",2,"Regulation"],["2025-11-20","Los Angeles Kings",3,"San Jose Sharks",4,"SO"],["2025-11-21","Chicago Blackhawks",3,"Buffalo Sabres",9,"Regulation"],["2025-11-21","Minnesota Wild",5,"Pittsburgh Penguins",0,"Regulation"],["2025-11-21","Carolina Hurricanes",4,"Winnipeg Jets",3,"Regulation"],["2025-11-21","Boston Bruins",2,"Los Angeles Kings",1,"OT"],["2025-11-22","Columbus Blue Jackets",3,"Detroit Red Wings",4,"OT"],["2025-11-22","St. Louis Blues",2,"New York Islanders",1,"Regulation"],["2025-11-22","Toronto Maple Leafs",2,"Montreal Canadiens",5,"Regulation"],["2025-11-22","Edmonton Oilers",6,"Florida Panthers",3,"Regulation"],["2025-11-22","New Jersey Devils",3,"Philadelphia Flyers",6,"Regulation"],["2025-11-22","Seattle Kraken",3,"Pittsburgh Penguins",2,"OT"],["2025-11-22","Tampa Bay Lightning",5,"Washington Capitals",3,"Regulation"],["2025-11-22","Ottawa Senators",3,"San Jose Sharks",2,"Regulation"],["2025-11-22","Colorado Avalanche",3,"Nashville Predators",0,"Regulation"],["2025-11-22","New York Rangers",2,"Utah Mammoth",3,"Regulation"],["2025-11-22","Dallas Stars",2,"Calgary Flames",3,"SO"],["2025-11-22","Vegas Golden Knights",3,"Anaheim Ducks",4,"OT"],["2025-11-23","Carolina Hurricanes",1,"Buffalo Sabres",4,"Regulation"],["2025-11-23","Minnesota Wild",3,"Winnipeg Jets",0,"Regulation"],["2025-11-23","Seattle Kraken",0,"New York Islanders",1,"SO"],["2025-11-23","Colorado Avalanche",1,"Chicago Blackhawks",0,"Regulation"],["2025-11-23","Boston Bruins",1,"San Jose Sharks",3,"Regulation"],["2025-11-23","Calgary Flames",5,"Vancouver Canucks",2,"Regulation"],["2025-11-24","Philadelphia Flyers",0,"Tampa Bay Lightning",3,"Regulation"],["2025-11-24","Detroit Red Wings",3,"New Jersey Devils",4,"Regulation"],["2025-11-24","St. Louis Blues",2,"New York Rangers",3,"Regulation"],["2025-11-24","Columbus Blue Jackets",1,"Washington Capitals",5,"Regulation"],["2025-11-24","Florida Panthers",8,"Nashville Predators",3,"Regulation"],["2025-11-24","Vegas Golden Knights",1,"Utah Mammoth",5,"Regulation"],["2025-11-24","Ottawa Senators",1,"Los Angeles Kings",2,"Regulation"],["2025-11-25","Dallas Stars",8,"Edmonton Oilers",3,"Regulation"],["2025-11-26","Nashville Predators",6,"Detroit Red Wings",3,"Regulation"],["2025-11-26","Calgary Flames",1,"Tampa Bay Lightning",5,"Regulation"],["2025-11-26","Philadelphia Flyers",4,"Florida Panthers",2,"Regulation"],["2025-11-26","St. Louis Blues",2,"New Jersey Devils",3,"OT"],["2025-11-26","Boston Bruins",3,"New York Islanders",1,"Regulation"],["2025-11-26","Buffalo Sabres",2,"Pittsburgh Penguins",4,"Regulation"],["2025-11-26","Winnipeg Jets",3,"Washington Capitals",4,"Regulation"],["2025-11-26","New York Rangers",4,"Carolina Hurricanes",2,"Regulation"],["2025-11-26","Toronto Maple Leafs",2,"Columbus Blue Jackets",1,"OT"],["2025-11-26","Minnesota Wild",4,"Chicago Blackhawks",3,"OT"],["2025-11-26","San Jose Sharks",0,"Colorado Avalanche",6,"Regulation"],["2025-11-26","Montreal Canadiens",4,"Utah Mammoth",3,"Regulation"],["2025-11-26","Ottawa Senators",4,"Vegas Golden Knights",3,"SO"],["2025-11-26","Vancouver Canucks",5,"Anaheim Ducks",4,"Regulation"],["2025-11-26","Dallas Stars",3,"Seattle Kraken",2,"Regulation"],["2025-11-28","Tampa Bay Lightning",6,"Detroit Red Wings",3,"Regulation"],["2025-11-28","New York Rangers",6,"Boston Bruins",2,"Regulation"],["2025-11-28","Colorado Avalanche",2,"Minnesota Wild",3,"SO"],["2025-11-28","New Jersey Devils",5,"Buffalo Sabres",0,"Regulation"],["2025-11-28","Calgary Flames",5,"Florida Panthers",3,"Regulation"],["2025-11-28","Philadelphia Flyers",4,"New York Islanders",3,"SO"],["2025-11-28","Ottawa Senators",3,"St. Louis Blues",4,"Regulation"],["2025-11-28","Montreal Canadiens",4,"Vegas Golden Knights",1,"Regulation"],["2025-11-28","Los Angeles Kings",4,"Anaheim Ducks",5,"SO"],["2025-11-28","Vancouver Canucks",2,"San Jose Sharks",3,"Regulation"],["2025-11-28","Toronto Maple Leafs",2,"Washington Capitals",4,"Regulation"],["2025-11-28","Winnipeg Jets",1,"Carolina Hurricanes",5,"Regulation"],["2025-11-28","Pittsburgh Penguins",4,"Columbus Blue Jackets",3,"OT"],["2025-11-28","Nashville Predators",4,"Chicago Blackhawks",3,"Regulation"],["2025-11-28","Utah Mammoth",3,"Dallas Stars",4,"Regulation"],["2025-11-29","Tampa Bay Lightning",4,"New York Rangers",1,"Regulation"],["2025-11-29","Montreal Canadiens",2,"Colorado Avalanche",7,"Regulation"],["2025-11-29","Edmonton Oilers",4,"Seattle Kraken",0,"Regulation"],["2025-11-29","Detroit Red Wings",2,"Boston Bruins",3,"SO"],["2025-11-29","Philadelphia Flyers",5,"New Jersey Devils",3,"Regulation"],["2025-11-29","Toronto Maple Leafs",7,"Pittsburgh Penguins",2,"Regulation"],["2025-11-29","Winnipeg Jets",5,"Nashville Predators",2,"Regulation"],["2025-11-29","Utah Mammoth",0,"St. Louis Blues",1,"Regulation"],["2025-11-29","Buffalo Sabres",3,"Minnesota Wild",2,"SO"],["2025-11-29","San Jose Sharks",3,"Vegas Golden Knights",4,"Regulation"],["2025-11-29","Vancouver Canucks",1,"Los Angeles Kings",2,"OT"],["2025-11-30","Washington Capitals",4,"New York Islanders",1,"Regulation"],["2025-11-30","Anaheim Ducks",3,"Chicago Blackhawks",5,"Regulation"],["2025-11-30","Calgary Flames",0,"Carolina Hurricanes",1,"OT"],["2025-11-30","Ottawa Senators",1,"Dallas Stars",6,"Regulation"],["2025-12-01","Columbus Blue Jackets",5,"New Jersey Devils",3,"Regulation"],["2025-12-01","Pittsburgh Penguins",5,"Philadelphia Flyers",1,"Regulation"],["2025-12-01","Winnipeg Jets",1,"Buffalo Sabres",5,"Regulation"],["2025-12-01","Anaheim Ducks",4,"St. Louis Blues",1,"Regulation"],["2025-12-01","Utah Mammoth",3,"San Jose Sharks",6,"Regulation"],["2025-12-02","Ottawa Senators",5,"Montreal Canadiens",2,"Regulation"],["2025-12-02","Boston Bruins",4,"Detroit Red Wings",5,"Regulation"],["2025-12-02","Tampa Bay Lightning",1,"New York Islanders",2,"Regulation"],["2025-12-02","Dallas Stars",2,"New York Rangers",3,"OT"],["2025-12-02","Toronto Maple Leafs",4,"Florida Panthers",1,"Regulation"],["2025-12-02","Calgary Flames",1,"Nashville Predators",5,"Regulation"],["2025-12-02","Vancouver Canucks",1,"Colorado Avalanche",3,"Regulation"],["2025-12-02","Minnesota Wild",1,"Edmonton Oilers",0,"Regulation"],["2025-12-02","Chicago Blackhawks",3,"Vegas Golden Knights",4,"SO"],["2025-12-02","Washington Capitals",3,"Los Angeles Kings",1,"Regulation"],["2025-12-03","Dallas Stars",3,"New Jersey Devils",0,"Regulation"],["2025-12-03","Winnipeg Jets",2,"Montreal Canadiens",3,"SO"],["2025-12-03","Buffalo Sabres",2,"Philadelphia Flyers",5,"Regulation"],["2025-12-03","Utah Mammoth",7,"Anaheim Ducks",0,"Regulation"],["2025-12-03","Washington Capitals",7,"San Jose Sharks",1,"Regulation"],["2025-12-04","St. Louis Blues",2,"Boston Bruins",5,"Regulation"],["2025-12-04","New York Rangers",4,"Ottawa Senators",2,"Regulation"],["2025-12-04","Pittsburgh Penguins",4,"Tampa Bay Lightning",3,"Regulation"],["2025-12-04","Nashville Predators",2,"Florida Panthers",1,"OT"],["2025-12-04","Colorado Avalanche",3,"New York Islanders",6,"Regulation"],["2025-12-04","Toronto Maple Leafs",5,"Carolina Hurricanes",1,"Regulation"],["2025-12-04","Detroit Red Wings",5,"Columbus Blue Jackets",6,"SO"],["2025-12-04","Minnesota Wild",1,"Calgary Flames",4,"Regulation"],["2025-12-04","Seattle Kraken",4,"Edmonton Oilers",9,"Regulation"],["2025-12-04","Chicago Blackhawks",2,"Los Angeles Kings",1,"Regulation"],["2025-12-05","Vegas Golden Knights",3,"New Jersey Devils",0,"Regulation"],["2025-12-05","Buffalo Sabres",1,"Winnipeg Jets",4,"Regulation"],["2025-12-05","San Jose Sharks",1,"Dallas Stars",4,"Regulation"],["2025-12-05","Utah Mammoth",4,"Vancouver Canucks",1,"Regulation"],["2025-12-05","Washington Capitals",3,"Anaheim Ducks",4,"SO"],["2025-12-06","Colorado Avalanche",3,"New York Rangers",2,"OT"],["2025-12-06","Columbus Blue Jackets",6,"Florida Panthers",7,"OT"],["2025-12-06","New Jersey Devils",1,"Boston Bruins",4,"Regulation"],["2025-12-06","Montreal Canadiens",2,"Toronto Maple Leafs",1,"SO"],["2025-12-06","St. Louis Blues",2,"Ottawa Senators",1,"Regulation"],["2025-12-06","New York Islanders",2,"Tampa Bay Lightning",0,"Regulation"],["2025-12-06","Nashville Predators",3,"Carolina Hurricanes",6,"Regulation"],["2025-12-06","Utah Mammoth",0,"Calgary Flames",2,"Regulation"],["2025-12-06","Chicago Blackhawks",0,"Los Angeles Kings",6,"Regulation"],["2025-12-06","Winnipeg Jets",2,"Edmonton Oilers",6,"Regulation"],["2025-12-06","Minnesota Wild",2,"Vancouver Canucks",4,"Regulation"],["2025-12-06","Detroit Red Wings",4,"Seattle Kraken",3,"Regulation"],["2025-12-07","Colorado Avalanche",3,"Philadelphia Flyers",2,"Regulation"],["2025-12-07","New York Islanders",1,"Florida Panthers",4,"Regulation"],["2025-12-07","San Jose Sharks",4,"Carolina Hurricanes",1,"Regulation"],["2025-12-07","Pittsburgh Penguins",2,"Dallas Stars",3,"SO"],["2025-12-07","St. Louis Blues",4,"Montreal Canadiens",3,"Regulation"],["2025-12-07","Vegas Golden Knights",3,"New York Rangers",2,"OT"],["2025-12-07","Columbus Blue Jackets",0,"Washington Capitals",2,"Regulation"],["2025-12-07","Chicago Blackhawks",1,"Anaheim Ducks",7,"Regulation"],["2025-12-08","Tampa Bay Lightning",0,"Toronto Maple Leafs",2,"Regulation"],["2025-12-08","Los Angeles Kings",4,"Utah Mammoth",2,"Regulation"],["2025-12-08","Buffalo Sabres",4,"Calgary Flames",7,"Regulation"],["2025-12-08","Detroit Red Wings",4,"Vancouver Canucks",0,"Regulation"],["2025-12-08","Minnesota Wild",4,"Seattle Kraken",1,"Regulation"],["2025-12-09","Tampa Bay Lightning",6,"Montreal Canadiens",1,"Regulation"],["2025-12-09","New Jersey Devils",4,"Ottawa Senators",3,"Regulation"],["2025-12-09","Vegas Golden Knights",4,"New York Islanders",5,"SO"],["2025-12-09","San Jose Sharks",1,"Philadelphia Flyers",4,"Regulation"],["2025-12-09","Anaheim Ducks",4,"Pittsburgh Penguins",3,"SO"],["2025-12-09","Columbus Blue Jackets",1,"Carolina Hurricanes",4,"Regulation"],["2025-12-09","Boston Bruins",5,"St. Louis Blues",2,"Regulation"],["2025-12-09","Dallas Stars",4,"Winnipeg Jets",3,"Regulation"],["2025-12-09","Buffalo Sabres",4,"Edmonton Oilers",3,"OT"],["2025-12-09","Colorado Avalanche",3,"Nashville Predators",4,"SO"],["2025-12-10","New York Rangers",0,"Chicago Blackhawks",3,"Regulation"],["2025-12-10","Detroit Red Wings",4,"Calgary Flames",3,"Regulation"],["2025-12-10","Florida Panthers",4,"Utah Mammoth",3,"Regulation"],["2025-12-10","Los Angeles Kings",2,"Seattle Kraken",3,"OT"],["2025-12-11","San Jose Sharks",3,"Toronto Maple Leafs",2,"OT"],["2025-12-11","Tampa Bay Lightning",8,"New Jersey Devils",4,"Regulation"],["2025-12-11","Anaheim Ducks",2,"New York Islanders",5,"Regulation"],["2025-12-11","Vegas Golden Knights",3,"Philadelphia Flyers",2,"OT"],["2025-12-11","Montreal Canadiens",4,"Pittsburgh Penguins",2,"Regulation"],["2025-12-11","Carolina Hurricanes",3,"Washington Capitals",2,"SO"],["2025-12-11","Ottawa Senators",6,"Columbus Blue Jackets",3,"Regulation"],["2025-12-11","St. Louis Blues",2,"Nashville Predators",7,"Regulation"],["2025-12-11","Dallas Stars",2,"Minnesota Wild",5,"Regulation"],["2025-12-11","Boston Bruins",6,"Winnipeg Jets",3,"Regulation"],["2025-12-11","Detroit Red Wings",1,"Edmonton Oilers",4,"Regulation"],["2025-12-11","Florida Panthers",2,"Colorado Avalanche",6,"Regulation"],["2025-12-11","Buffalo Sabres",3,"Vancouver Canucks",2,"Regulation"],["2025-12-12","Chicago Blackhawks",2,"St. Louis Blues",3,"Regulation"],["2025-12-12","Seattle Kraken",3,"Utah Mammoth",5,"Regulation"],["2025-12-13","Anaheim Ducks",1,"New Jersey Devils",4,"Regulation"],["2025-12-13","Ottawa Senators",2,"Minnesota Wild",3,"Regulation"],["2025-12-13","San Jose Sharks",6,"Pittsburgh Penguins",5,"OT"],["2025-12-13","Tampa Bay Lightning",2,"New York Islanders",3,"SO"],["2025-12-13","Edmonton Oilers",6,"Toronto Maple Leafs",3,"Regulation"],["2025-12-13","Montreal Canadiens",4,"New York Rangers",5,"OT"],["2025-12-13","Carolina Hurricanes",4,"Philadelphia Flyers",3,"SO"],["2025-12-13","Vegas Golden Knights",3,"Columbus Blue Jackets",2,"Regulation"],["2025-12-13","Washington Capitals",1,"Winnipeg Jets",5,"Regulation"],["2025-12-13","Detroit Red Wings",4,"Chicago Blackhawks",0,"Regulation"],["2025-12-13","Florida Panthers",4,"Dallas Stars",0,"Regulation"],["2025-12-13","Nashville Predators",2,"Colorado Avalanche",4,"Regulation"],["2025-12-13","Calgary Flames",2,"Los Angeles Kings",1,"OT"],["2025-12-14","Vancouver Canucks",2,"New Jersey Devils",1,"Regulation"],["2025-12-14","Utah Mammoth",5,"Pittsburgh Penguins",4,"OT"],["2025-12-14","Philadelphia Flyers",2,"Carolina Hurricanes",3,"SO"],["2025-12-14","Boston Bruins",2,"Minnesota Wild",6,"Regulation"],["2025-12-14","Edmonton Oilers",1,"Montreal Canadiens",4,"Regulation"],["2025-12-14","Buffalo Sabres",3,"Seattle Kraken",1,"Regulation"],["2025-12-15","Florida Panthers",5,"Tampa Bay Lightning",2,"Regulation"],["2025-12-15","Anaheim Ducks",4,"New York Rangers",1,"Regulation"],["2025-12-15","Ottawa Senators",3,"Winnipeg Jets",2,"OT"],["2025-12-15","Nashville Predators",5,"St. Louis Blues",2,"Regulation"],["2025-12-15","Los Angeles Kings",1,"Dallas Stars",4,"Regulation"],["2025-12-16","Utah Mammoth",1,"Boston Bruins",4,"Regulation"],["2025-12-16","Chicago Blackhawks",2,"Toronto Maple Leafs",3,"Regulation"],["2025-12-16","Philadelphia Flyers",4,"Montreal Canadiens",1,"Regulation"],["2025-12-16","New York Islanders",2,"Detroit Red Wings",3,"Regulation"],["2025-12-16","Vancouver Canucks",3,"New York Rangers",0,"Regulation"],["2025-12-16","Anaheim Ducks",3,"Columbus Blue Jackets",4,"OT"],["2025-12-16","Edmonton Oilers",6,"Pittsburgh Penguins",4,"Regulation"],["2025-12-16","Washington Capitals",0,"Minnesota Wild",5,"Regulation"],["2025-12-16","Calgary Flames",3,"San Jose Sharks",6,"Regulation"],["2025-12-16","Colorado Avalanche",5,"Seattle Kraken",3,"Regulation"],["2025-12-17","Los Angeles Kings",2,"Florida Panthers",3,"Regulation"],["2025-12-17","Utah Mammoth",4,"Detroit Red Wings",1,"Regulation"],["2025-12-17","Winnipeg Jets",0,"St. Louis Blues",1,"Regulation"],["2025-12-17","Carolina Hurricanes",4,"Nashville Predators",1,"Regulation"],["2025-12-17","New Jersey Devils",2,"Vegas Golden Knights",1,"SO"],["2025-12-18","Edmonton Oilers",3,"Boston Bruins",1,"Regulation"],["2025-12-18","Chicago Blackhawks",1,"Montreal Canadiens",4,"Regulation"],["2025-12-18","Pittsburgh Penguins",0,"Ottawa Senators",4,"Regulation"],["2025-12-18","Los Angeles Kings",2,"Tampa Bay Lightning",1,"Regulation"],["2025-12-18","Toronto Maple Leafs",0,"Washington Capitals",4,"Regulation"],["2025-12-18","Minnesota Wild",5,"Columbus Blue Jackets",2,"Regulation"],["2025-12-18","Philadelphia Flyers",3,"Buffalo Sabres",5,"Regulation"],["2025-12-18","New York Rangers",2,"St. Louis Blues",1,"OT"],["2025-12-18","Seattle Kraken",2,"Calgary Flames",4,"Regulation"],["2025-12-18","Dallas Stars",5,"San Jose Sharks",3,"Regulation"],["2025-12-19","Carolina Hurricanes",3,"Florida Panthers",4,"SO"],["2025-12-19","Vancouver Canucks",4,"New York Islanders",1,"Regulation"],["2025-12-19","Winnipeg Jets",2,"Colorado Avalanche",3,"Regulation"],["2025-12-19","New Jersey Devils",2,"Utah Mammoth",1,"Regulation"],["2025-12-19","Dallas Stars",8,"Anaheim Ducks",3,"Regulation"],["2025-12-20","Philadelphia Flyers",4,"New York Rangers",5,"SO"],["2025-12-20","Detroit Red Wings",5,"Washington Capitals",2,"Regulation"],["2025-12-20","Chicago Blackhawks",4,"Ottawa Senators",6,"Regulation"],["2025-12-20","Edmonton Oilers",2,"Minnesota Wild",5,"Regulation"],["2025-12-20","New York Islanders",2,"Buffalo Sabres",3,"SO"],["2025-12-20","St. Louis Blues",6,"Florida Panthers",2,"Regulation"],["2025-12-20","Vancouver Canucks",5,"Boston Bruins",4,"SO"],["2025-12-20","Pittsburgh Penguins",0,"Montreal Canadiens",4,"Regulation"],["2025-12-20","Carolina Hurricanes",4,"Tampa Bay Lightning",6,"Regulation"],["2025-12-20","Toronto Maple Leafs",3,"Nashville Predators",5,"Regulation"],["2025-12-20","Vegas Golden Knights",3,"Calgary Flames",6,"Regulation"],["2025-12-20","Columbus Blue Jackets",3,"Anaheim Ducks",4,"Regulation"],["2025-12-20","Seattle Kraken",4,"San Jose Sharks",2,"Regulation"],["2025-12-21","Washington Capitals",2,"Detroit Red Wings",3,"OT"],["2025-12-21","Colorado Avalanche",5,"Minnesota Wild",1,"Regulation"],["2025-12-21","Ottawa Senators",6,"Boston Bruins",2,"Regulation"],["2025-12-21","Buffalo Sabres",3,"New Jersey Devils",1,"Regulation"],["2025-12-21","Montreal Canadiens",3,"Pittsburgh Penguins",4,"SO"],["2025-12-21","New York Rangers",1,"Nashville Predators",2,"Regulation"],["2025-12-21","Toronto Maple Leafs",1,"Dallas Stars",5,"Regulation"],["2025-12-21","Winnipeg Jets",3,"Utah Mammoth",4,"OT"],["2025-12-21","Vegas Golden Knights",3,"Edmonton Oilers",4,"Regulation"],["2025-12-22","St. Louis Blues",1,"Tampa Bay Lightning",4,"Regulation"],["2025-12-22","Vancouver Canucks",2,"Philadelphia Flyers",5,"Regulation"],["2025-12-22","Seattle Kraken",3,"Anaheim Ducks",1,"Regulation"],["2025-12-22","Columbus Blue Jackets",3,"Los Angeles Kings",1,"Regulation"],["2025-12-23","Pittsburgh Penguins",3,"Toronto Maple Leafs",6,"Regulation"],["2025-12-23","Dallas Stars",3,"Detroit Red Wings",4,"OT"],["2025-12-23","New York Rangers",7,"Washington Capitals",3,"Regulation"],["2025-12-23","Montreal Canadiens",6,"Boston Bruins",2,"Regulation"],["2025-12-23","Buffalo Sabres",3,"Ottawa Senators",2,"OT"],["2025-12-23","New Jersey Devils",1,"New York Islanders",2,"Regulation"],["2025-12-23","Florida Panthers",5,"Carolina Hurricanes",2,"Regulation"],["2025-12-23","Nashville Predators",3,"Minnesota Wild",2,"OT"],["2025-12-23","Philadelphia Flyers",3,"Chicago Blackhawks",1,"Regulation"],["2025-12-23","Utah Mammoth",0,"Colorado Avalanche",1,"Regulation"],["2025-12-23","Calgary Flames",1,"Edmonton Oilers",5,"Regulation"],["2025-12-23","San Jose Sharks",2,"Vegas Golden Knights",7,"Regulation"],["2025-12-23","Seattle Kraken",3,"Los Angeles Kings",2,"Regulation"],["2025-12-27","New York Rangers",0,"New York Islanders",2,"Regulation"],["2025-12-27","Boston Bruins",1,"Buffalo Sabres",4,"Regulation"],["2025-12-27","Ottawa Senators",5,"Toronto Maple Leafs",7,"Regulation"],["2025-12-27","Tampa Bay Lightning",4,"Florida Panthers",2,"Regulation"],["2025-12-27","Washington Capitals",4,"New Jersey Devils",3,"OT"],["2025-12-27","Detroit Red Wings",2,"Carolina Hurricanes",5,"Regulation"],["2025-12-27","Minnesota Wild",4,"Winnipeg Jets",3,"OT"],["2025-12-27","Nashville Predators",2,"St. Louis Blues",3,"Regulation"],["2025-12-27","Chicago Blackhawks",4,"Dallas Stars",3,"SO"],["2025-12-27","Anaheim Ducks",1,"Los Angeles Kings",6,"Regulation"],["2025-12-27","Edmonton Oilers",2,"Calgary Flames",3,"Regulation"],["2025-12-27","San Jose Sharks",6,"Vancouver Canucks",3,"Regulation"],["2025-12-27","Colorado Avalanche",6,"Vegas Golden Knights",5,"SO"],["2025-12-28","Montreal Canadiens",4,"Tampa Bay Lightning",5,"SO"],["2025-12-28","New York Islanders",2,"Columbus Blue Jackets",4,"Regulation"],["2025-12-28","Toronto Maple Leafs",2,"Detroit Red Wings",3,"OT"],["2025-12-28","Pittsburgh Penguins",7,"Chicago Blackhawks",3,"Regulation"],["2025-12-28","Philadelphia Flyers",1,"Seattle Kraken",4,"Regulation"],["2025-12-29","Washington Capitals",3,"Florida Panthers",5,"Regulation"],["2025-12-29","New York Rangers",2,"Carolina Hurricanes",3,"OT"],["2025-12-29","Columbus Blue Jackets",4,"Ottawa Senators",1,"Regulation"],["2025-12-29","Edmonton Oilers",3,"Winnipeg Jets",1,"Regulation"],["2025-12-29","Buffalo Sabres",4,"St. Louis Blues",2,"Regulation"],["2025-12-29","Los Angeles Kings",2,"Colorado Avalanche",5,"Regulation"],["2025-12-29","Nashville Predators",4,"Utah Mammoth",3,"Regulation"],["2025-12-29","Boston Bruins",1,"Calgary Flames",2,"OT"],["2025-12-29","Minnesota Wild",5,"Vegas Golden Knights",2,"Regulation"],["2025-12-29","San Jose Sharks",5,"Anaheim Ducks",4,"Regulation"],["2025-12-29","Vancouver Canucks",3,"Seattle Kraken",2,"SO"],["2025-12-30","New Jersey Devils",0,"Toronto Maple Leafs",4,"Regulation"],["2025-12-30","Montreal Canadiens",3,"Florida Panthers",2,"OT"],["2025-12-30","Carolina Hurricanes",1,"Pittsburgh Penguins",5,"Regulation"],["2025-12-30","New York Islanders",3,"Chicago Blackhawks",2,"SO"],["2025-12-30","Philadelphia Flyers",6,"Vancouver Canucks",3,"Regulation"],["2025-12-31","New York Rangers",3,"Washington Capitals",6,"Regulation"],["2025-12-31","Nashville Predators",4,"Vegas Golden Knights",2,"Regulation"],["2025-12-31","Tampa Bay Lightning",4,"Anaheim Ducks",3,"OT"],["2025-12-31","Minnesota Wild",3,"San Jose Sharks",4,"SO"],["2025-12-31","Winnipeg Jets",1,"Detroit Red Wings",2,"Regulation"],["2025-12-31","New Jersey Devils",3,"Columbus Blue Jackets",2,"Regulation"],["2025-12-31","Buffalo Sabres",4,"Dallas Stars",1,"Regulation"],["2025-12-31","St. Louis Blues",1,"Colorado Avalanche",6,"Regulation"],["2025-12-31","Philadelphia Flyers",1,"Calgary Flames",5,"Regulation"],["2025-12-31","Boston Bruins",6,"Edmonton Oilers",2,"Regulation"],["2026-01-01","Washington Capitals",3,"Ottawa Senators",4,"Regulation"],["2026-01-01","Utah Mammoth",7,"New York Islanders",2,"Regulation"],["2026-01-01","Winnipeg Jets",5,"Toronto Maple Leafs",6,"Regulation"],["2026-01-01","Detroit Red Wings",3,"Pittsburgh Penguins",4,"OT"],["2026-01-01","Montreal Canadiens",7,"Carolina Hurricanes",5,"Regulation"],["2026-01-01","Tampa Bay Lightning",5,"Los Angeles Kings",3,"Regulation"],["2026-01-01","Dallas Stars",3,"Chicago Blackhawks",4,"Regulation"],["2026-01-01","Nashville Predators",1,"Seattle Kraken",4,"Regulation"],["2026-01-02","Vegas Golden Knights",3,"St. Louis Blues",4,"Regulation"],["2026-01-02","New York Rangers",5,"Florida Panthers",1,"Regulation"],["2026-01-02","Seattle Kraken",4,"Vancouver Canucks",3,"SO"],["2026-01-02","Minnesota Wild",5,"Anaheim Ducks",2,"Regulation"],["2026-01-03","Pittsburgh Penguins",4,"Detroit Red Wings",1,"Regulation"],["2026-01-03","Utah Mammoth",1,"New Jersey Devils",4,"Regulation"],["2026-01-03","Buffalo Sabres",1,"Columbus Blue Jackets",5,"Regulation"],["2026-01-03","Philadelphia Flyers",5,"Edmonton Oilers",2,"Regulation"],["2026-01-03","Montreal Canadiens",0,"St. Louis Blues",2,"Regulation"],["2026-01-03","Tampa Bay Lightning",7,"San Jose Sharks",3,"Regulation"],["2026-01-03","Winnipeg Jets",2,"Ottawa Senators",4,"Regulation"],["2026-01-03","Toronto Maple Leafs",3,"New York Islanders",4,"OT"],["2026-01-03","Chicago Blackhawks",3,"Washington Capitals",2,"SO"],["2026-01-03","Colorado Avalanche",5,"Carolina Hurricanes",3,"Regulation"],["2026-01-03","Nashville Predators",4,"Calgary Flames",3,"Regulation"],["2026-01-03","Minnesota Wild",4,"Los Angeles Kings",5,"SO"],["2026-01-03","Boston Bruins",3,"Vancouver Canucks",2,"OT"],["2026-01-04","Montreal Canadiens",4,"Dallas Stars",3,"OT"],["2026-01-04","Pittsburgh Penguins",5,"Columbus Blue Jackets",4,"OT"],["2026-01-04","Colorado Avalanche",1,"Florida Panthers",2,"Regulation"],["2026-01-04","Carolina Hurricanes",3,"New Jersey Devils",1,"Regulation"],["2026-01-04","Vegas Golden Knights",2,"Chicago Blackhawks",3,"OT"],["2026-01-05","Utah Mammoth",3,"New York Rangers",2,"OT"],["2026-01-05","Anaheim Ducks",4,"Washington Capitals",7,"Regulation"],["2026-01-05","Detroit Red Wings",5,"Ottawa Senators",3,"Regulation"],["2026-01-05","Seattle Kraken",5,"Calgary Flames",1,"Regulation"],["2026-01-05","Minnesota Wild",2,"Los Angeles Kings",4,"Regulation"],["2026-01-06","Vancouver Canucks",3,"Buffalo Sabres",5,"Regulation"],["2026-01-06","Colorado Avalanche",2,"Tampa Bay Lightning",4,"Regulation"],["2026-01-06","Anaheim Ducks",2,"Philadelphia Flyers",5,"Regulation"],["2026-01-06","Dallas Stars",3,"Carolina Hurricanes",6,"Regulation"],["2026-01-06","New Jersey Devils",0,"New York Islanders",9,"Regulation"],["2026-01-06","Florida Panthers",1,"Toronto Maple Leafs",4,"Regulation"],["2026-01-06","Vegas Golden Knights",4,"Winnipeg Jets",3,"OT"],["2026-01-06","Nashville Predators",2,"Edmonton Oilers",6,"Regulation"],["2026-01-06","Columbus Blue Jackets",2,"San Jose Sharks",5,"Regulation"],["2026-01-06","Boston Bruins",4,"Seattle Kraken",7,"Regulation"],["2026-01-07","Dallas Stars",4,"Washington Capitals",1,"Regulation"],["2026-01-07","Calgary Flames",1,"Montreal Canadiens",4,"Regulation"],["2026-01-07","St. Louis Blues",3,"Chicago Blackhawks",7,"Regulation"],["2026-01-07","Ottawa Senators",1,"Utah Mammoth",3,"Regulation"],["2026-01-07","San Jose Sharks",4,"Los Angeles Kings",3,"OT"],["2026-01-08","Calgary Flames",1,"Boston Bruins",4,"Regulation"],["2026-01-08","Florida Panthers",2,"Montreal Canadiens",6,"Regulation"],["2026-01-08","Vancouver Canucks",1,"Detroit Red Wings",5,"Regulation"],["2026-01-08","Buffalo Sabres",5,"New York Rangers",2,"Regulation"],["2026-01-08","Toronto Maple Leafs",2,"Philadelphia Flyers",1,"OT"],["2026-01-08","New Jersey Devils",1,"Pittsburgh Penguins",4,"Regulation"],["2026-01-08","Anaheim Ducks",2,"Carolina Hurricanes",5,"Regulation"],["2026-01-08","New York Islanders",1,"Nashville Predators",2,"SO"],["2026-01-08","Edmonton Oilers",4,"Winnipeg Jets",3,"Regulation"],["2026-01-08","Ottawa Senators",2,"Colorado Avalanche",8,"Regulation"],["2026-01-08","Columbus Blue Jackets",3,"Vegas Golden Knights",5,"Regulation"],["2026-01-08","Minnesota Wild",3,"Seattle Kraken",2,"OT"],["2026-01-09","Washington Capitals",5,"Chicago Blackhawks",1,"Regulation"],["2026-01-09","Los Angeles Kings",1,"Winnipeg Jets",5,"Regulation"],["2026-01-09","St. Louis Blues",2,"Utah Mammoth",4,"Regulation"],["2026-01-10","New York Rangers",2,"Boston Bruins",10,"Regulation"],["2026-01-10","Calgary Flames",2,"Pittsburgh Penguins",1,"Regulation"],["2026-01-10","Columbus Blue Jackets",0,"Colorado Avalanche",4,"Regulation"],["2026-01-10","Dallas Stars",4,"San Jose Sharks",5,"OT"],["2026-01-10","Anaheim Ducks",3,"Buffalo Sabres",5,"Regulation"],["2026-01-10","Vancouver Canucks",0,"Toronto Maple Leafs",5,"Regulation"],["2026-01-10","Detroit Red Wings",4,"Montreal Canadiens",0,"Regulation"],["2026-01-10","Florida Panthers",3,"Ottawa Senators",2,"Regulation"],["2026-01-10","Tampa Bay Lightning",7,"Philadelphia Flyers",2,"Regulation"],["2026-01-10","Seattle Kraken",2,"Carolina Hurricanes",3,"Regulation"],["2026-01-10","Chicago Blackhawks",3,"Nashville Predators",0,"Regulation"],["2026-01-10","New York Islanders",4,"Minnesota Wild",3,"OT"],["2026-01-10","Los Angeles Kings",4,"Edmonton Oilers",3,"SO"],["2026-01-10","St. Louis Blues",2,"Vegas Golden Knights",4,"Regulation"],["2026-01-11","New Jersey Devils",3,"Winnipeg Jets",4,"Regulation"],["2026-01-11","Pittsburgh Penguins",0,"Boston Bruins",1,"Regulation"],["2026-01-11","Washington Capitals",2,"Nashville Predators",3,"Regulation"],["2026-01-11","Columbus Blue Jackets",3,"Utah Mammoth",2,"OT"],["2026-01-11","Vegas Golden Knights",7,"San Jose Sharks",2,"Regulation"],["2026-01-12","Florida Panthers",4,"Buffalo Sabres",3,"Regulation"],["2026-01-12","Carolina Hurricanes",3,"Detroit Red Wings",4,"OT"],["2026-01-12","Seattle Kraken",4,"New York Rangers",2,"Regulation"],["2026-01-12","Tampa Bay Lightning",5,"Philadelphia Flyers",1,"Regulation"],["2026-01-12","Vancouver Canucks",3,"Montreal Canadiens",6,"Regulation"],["2026-01-12","New Jersey Devils",5,"Minnesota Wild",2,"Regulation"],["2026-01-12","Edmonton Oilers",4,"Chicago Blackhawks",1,"Regulation"],["2026-01-12","Toronto Maple Leafs",4,"Colorado Avalanche",3,"OT"],["2026-01-12","Dallas Stars",3,"Los Angeles Kings",1,"Regulation"],["2026-01-13","Vancouver Canucks",1,"Ottawa Senators",2,"Regulation"],["2026-01-13","Tampa Bay Lightning",2,"Pittsburgh Penguins",1,"SO"],["2026-01-13","Montreal Canadiens",2,"Washington Capitals",3,"OT"],["2026-01-13","Calgary Flames",3,"Columbus Blue Jackets",5,"Regulation"],["2026-01-13","Detroit Red Wings",0,"Boston Bruins",3,"Regulation"],["2026-01-13","Carolina Hurricanes",0,"St. Louis Blues",3,"Regulation"],["2026-01-13","Edmonton Oilers",3,"Nashville Predators",4,"OT"],["2026-01-13","New York Islanders",4,"Winnipeg Jets",5,"Regulation"],["2026-01-13","Toronto Maple Leafs",1,"Utah Mammoth",6,"Regulation"],["2026-01-13","Dallas Stars",1,"Anaheim Ducks",3,"Regulation"],["2026-01-14","Seattle Kraken",2,"New Jersey Devils",3,"OT"],["2026-01-14","Philadelphia Flyers",2,"Buffalo Sabres",5,"Regulation"],["2026-01-14","Ottawa Senators",8,"New York Rangers",4,"Regulation"],["2026-01-14","Vegas Golden Knights",3,"Los Angeles Kings",2,"OT"],["2026-01-15","Montreal Canadiens",3,"Buffalo Sabres",5,"Regulation"],["2026-01-15","Philadelphia Flyers",3,"Pittsburgh Penguins",6,"Regulation"],["2026-01-15","San Jose Sharks",3,"Washington Capitals",2,"Regulation"],["2026-01-15","Vancouver Canucks",1,"Columbus Blue Jackets",4,"Regulation"],["2026-01-15","Seattle Kraken",2,"Boston Bruins",4,"Regulation"],["2026-01-15","Winnipeg Jets",6,"Minnesota Wild",2,"Regulation"],["2026-01-15","Calgary Flames",3,"Chicago Blackhawks",1,"Regulation"],["2026-01-15","Dallas Stars",1,"Utah Mammoth",2,"Regulation"],["2026-01-15","New York Islanders",1,"Edmonton Oilers",0,"Regulation"],["2026-01-15","Toronto Maple Leafs",5,"Vegas Golden Knights",6,"OT"],["2026-01-16","San Jose Sharks",2,"Detroit Red Wings",4,"Regulation"],["2026-01-16","Florida Panthers",1,"Carolina Hurricanes",9,"Regulation"],["2026-01-16","Tampa Bay Lightning",2,"St. Louis Blues",3,"SO"],["2026-01-16","Nashville Predators",7,"Colorado Avalanche",3,"Regulation"],["2026-01-16","Anaheim Ducks",3,"Los Angeles Kings",2,"SO"],["2026-01-17","Minnesota Wild",5,"Buffalo Sabres",4,"OT"],["2026-01-17","New York Rangers",6,"Philadelphia Flyers",3,"Regulation"],["2026-01-17","New York Islanders",2,"Calgary Flames",4,"Regulation"],["2026-01-17","Seattle Kraken",3,"Utah Mammoth",6,"Regulation"],["2026-01-17","Montreal Canadiens",6,"Ottawa Senators",5,"OT"],["2026-01-17","Carolina Hurricanes",4,"New Jersey Devils",1,"Regulation"],["2026-01-17","Columbus Blue Jackets",4,"Pittsburgh Penguins",3,"SO"],["2026-01-17","Florida Panthers",5,"Washington Capitals",2,"Regulation"],["2026-01-17","Toronto Maple Leafs",4,"Winnipeg Jets",3,"OT"],["2026-01-17","Boston Bruins",5,"Chicago Blackhawks",2,"Regulation"],["2026-01-17","Edmonton Oilers",6,"Vancouver Canucks",0,"Regulation"],["2026-01-17","Nashville Predators",2,"Vegas Golden Knights",7,"Regulation"],["2026-01-17","Los Angeles Kings",1,"Anaheim Ducks",2,"OT"],["2026-01-18","Tampa Bay Lightning",4,"Dallas Stars",1,"Regulation"],["2026-01-18","Ottawa Senators",3,"Detroit Red Wings",4,"OT"],["2026-01-18","St. Louis Blues",0,"Edmonton Oilers",5,"Regulation"],["2026-01-19","Buffalo Sabres",1,"Carolina Hurricanes",2,"Regulation"],["2026-01-19","Washington Capitals",2,"Colorado Avalanche",5,"Regulation"],["2026-01-19","Pittsburgh Penguins",6,"Seattle Kraken",3,"Regulation"],["2026-01-19","San Jose Sharks",4,"Florida Panthers",1,"Regulation"],["2026-01-19","Minnesota Wild",6,"Toronto Maple Leafs",3,"Regulation"],["2026-01-19","Philadelphia Flyers",2,"Vegas Golden Knights",1,"Regulation"],["2026-01-19","Winnipeg Jets",0,"Chicago Blackhawks",2,"Regulation"],["2026-01-19","New Jersey Devils",2,"Calgary Flames",1,"OT"],["2026-01-19","New York Islanders",4,"Vancouver Canucks",3,"Regulation"],["2026-01-19","New York Rangers",3,"Anaheim Ducks",5,"Regulation"],["2026-01-20","Minnesota Wild",3,"Montreal Canadiens",4,"Regulation"],["2026-01-20","San Jose Sharks",1,"Tampa Bay Lightning",4,"Regulation"],["2026-01-20","Ottawa Senators",4,"Columbus Blue Jackets",1,"Regulation"],["2026-01-20","Boston Bruins",2,"Dallas Stars",6,"Regulation"],["2026-01-20","Buffalo Sabres",5,"Nashville Predators",3,"Regulation"],["2026-01-20","St. Louis Blues",1,"Winnipeg Jets",3,"Regulation"],["2026-01-20","New Jersey Devils",2,"Edmonton Oilers",1,"Regulation"],["2026-01-20","New York Rangers",3,"Los Angeles Kings",4,"Regulation"],["2026-01-21","Detroit Red Wings",2,"Toronto Maple Leafs",1,"OT"],["2026-01-21","Anaheim Ducks",2,"Colorado Avalanche",1,"SO"],["2026-01-21","Philadelphia Flyers",4,"Utah Mammoth",5,"OT"],["2026-01-21","Pittsburgh Penguins",4,"Calgary Flames",1,"Regulation"],["2026-01-21","New York Islanders",1,"Seattle Kraken",4,"Regulation"],["2026-01-21","Washington Capitals",3,"Vancouver Canucks",4,"Regulation"],["2026-01-22","Vegas Golden Knights",3,"Boston Bruins",4,"Regulation"],["2026-01-22","Buffalo Sabres",4,"Montreal Canadiens",2,"Regulation"],["2026-01-22","Chicago Blackhawks",4,"Carolina Hurricanes",3,"SO"],["2026-01-22","Dallas Stars",0,"Columbus Blue Jackets",1,"Regulation"],["2026-01-22","Ottawa Senators",3,"Nashville Predators",5,"Regulation"],["2026-01-22","Florida Panthers",2,"Winnipeg Jets",1,"SO"],["2026-01-22","Pittsburgh Penguins",6,"Edmonton Oilers",2,"Regulation"],["2026-01-22","Detroit Red Wings",3,"Minnesota Wild",4,"OT"],["2026-01-23","Vegas Golden Knights",6,"Toronto Maple Leafs",3,"Regulation"],["2026-01-23","Tampa Bay Lightning",2,"Chicago Blackhawks",1,"SO"],["2026-01-23","St. Louis Blues",2,"Dallas Stars",3,"Regulation"],["2026-01-23","Philadelphia Flyers",7,"Colorado Avalanche",3,"Regulation"],["2026-01-23","Washington Capitals",3,"Calgary Flames",1,"Regulation"],["2026-01-23","New Jersey Devils",5,"Vancouver Canucks",4,"Regulation"],["2026-01-23","New York Rangers",1,"San Jose Sharks",3,"Regulation"],["2026-01-23","Anaheim Ducks",4,"Seattle Kraken",2,"Regulation"],["2026-01-24","Buffalo Sabres",5,"New York Islanders",0,"Regulation"],["2026-01-24","Utah Mammoth",5,"Nashville Predators",2,"Regulation"],["2026-01-24","Montreal Canadiens",3,"Boston Bruins",4,"Regulation"],["2026-01-24","Carolina Hurricanes",4,"Ottawa Senators",1,"Regulation"],["2026-01-24","Tampa Bay Lightning",5,"Columbus Blue Jackets",8,"Regulation"],["2026-01-24","Detroit Red Wings",5,"Winnipeg Jets",1,"Regulation"],["2026-01-24","Los Angeles Kings",5,"St. Louis Blues",4,"SO"],["2026-01-24","Florida Panthers",4,"Minnesota Wild",3,"OT"],["2026-01-24","Washington Capitals",5,"Edmonton Oilers",6,"OT"],["2026-01-25","Colorado Avalanche",4,"Toronto Maple Leafs",1,"Regulation"],["2026-01-25","New Jersey Devils",2,"Seattle Kraken",4,"Regulation"],["2026-01-25","Vegas Golden Knights",1,"Ottawa Senators",7,"Regulation"],["2026-01-25","Pittsburgh Penguins",3,"Vancouver Canucks",2,"Regulation"],["2026-01-25","Florida Panthers",5,"Chicago Blackhawks",1,"Regulation"],["2026-01-25","Anaheim Ducks",4,"Calgary Flames",3,"OT"],["2026-01-26","Utah Mammoth",0,"Tampa Bay Lightning",2,"Regulation"],["2026-01-26","Boston Bruins",3,"New York Rangers",4,"OT"],["2026-01-26","New York Islanders",4,"Philadelphia Flyers",0,"Regulation"],["2026-01-26","Anaheim Ducks",4,"Edmonton Oilers",7,"Regulation"],["2026-01-27","Nashville Predators",2,"Boston Bruins",3,"OT"],["2026-01-27","Buffalo Sabres",7,"Toronto Maple Leafs",4,"Regulation"],["2026-01-27","Vegas Golden Knights",2,"Montreal Canadiens",3,"OT"],["2026-01-27","Los Angeles Kings",3,"Detroit Red Wings",1,"Regulation"],["2026-01-27","Utah Mammoth",4,"Florida Panthers",3,"Regulation"],["2026-01-27","Winnipeg Jets",4,"New Jersey Devils",3,"Regulation"],["2026-01-27","Dallas Stars",4,"St. Louis Blues",3,"Regulation"],["2026-01-27","Chicago Blackhawks",3,"Minnesota Wild",4,"SO"],["2026-01-27","San Jose Sharks",5,"Vancouver Canucks",2,"Regulation"],["2026-01-27","Washington Capitals",1,"Seattle Kraken",5,"Regulation"],["2026-01-28","New York Rangers",2,"New York Islanders",5,"Regulation"],["2026-01-28","Philadelphia Flyers",3,"Columbus Blue Jackets",5,"Regulation"],["2026-01-28","Colorado Avalanche",2,"Ottawa Senators",5,"Regulation"],["2026-01-29","Philadelphia Flyers",3,"Boston Bruins",6,"Regulation"],["2026-01-29","Los Angeles Kings",1,"Buffalo Sabres",4,"Regulation"],["2026-01-29","Colorado Avalanche",3,"Montreal Canadiens",7,"Regulation"],["2026-01-29","Winnipeg Jets",1,"Tampa Bay Lightning",4,"Regulation"],["2026-01-29","Nashville Predators",2,"New Jersey Devils",3,"OT"],["2026-01-29","New York Islanders",2,"New York Rangers",1,"Regulation"],["2026-01-29","Chicago Blackhawks",2,"Pittsburgh Penguins",6,"Regulation"],["2026-01-29","Utah Mammoth",4,"Carolina Hurricanes",5,"Regulation"],["2026-01-29","Washington Capitals",4,"Detroit Red Wings",3,"SO"],["2026-01-29","Florida Panthers",4,"St. Louis Blues",5,"Regulation"],["2026-01-29","Calgary Flames",1,"Minnesota Wild",4,"Regulation"],["2026-01-29","San Jose Sharks",3,"Edmonton Oilers",4,"OT"],["2026-01-29","Anaheim Ducks",0,"Vancouver Canucks",2,"Regulation"],["2026-01-29","Dallas Stars",5,"Vegas Golden Knights",4,"SO"],["2026-01-29","Toronto Maple Leafs",2,"Seattle Kraken",5,"Regulation"],["2026-01-30","Columbus Blue Jackets",4,"Chicago Blackhawks",2,"Regulation"],["2026-01-31","Los Angeles Kings",3,"Philadelphia Flyers",2,"OT"],["2026-01-31","Colorado Avalanche",5,"Detroit Red Wings",0,"Regulation"],["2026-01-31","New York Rangers",5,"Pittsburgh Penguins",6,"Regulation"],["2026-01-31","Winnipeg Jets",2,"Florida Panthers",1,"Regulation"],["2026-01-31","San Jose Sharks",2,"Calgary Flames",3,"Regulation"],["2026-01-31","Carolina Hurricanes",3,"Washington Capitals",4,"OT"],["2026-01-31","Montreal Canadiens",4,"Buffalo Sabres",2,"Regulation"],["2026-01-31","New Jersey Devils",1,"Ottawa Senators",4,"Regulation"],["2026-01-31","Nashville Predators",4,"New York Islanders",3,"Regulation"],["2026-01-31","Columbus Blue Jackets",5,"St. Louis Blues",3,"Regulation"],["2026-01-31","Toronto Maple Leafs",3,"Vancouver Canucks",2,"SO"],["2026-01-31","Dallas Stars",3,"Utah Mammoth",2,"Regulation"],["2026-01-31","Minnesota Wild",7,"Edmonton Oilers",3,"Regulation"],["2026-01-31","Seattle Kraken",3,"Vegas Golden Knights",2,"Regulation"],["2026-02-01","Los Angeles Kings",2,"Carolina Hurricanes",3,"OT"],["2026-02-01","Boston Bruins",5,"Tampa Bay Lightning",6,"SO"],["2026-02-01","Vegas Golden Knights",3,"Anaheim Ducks",4,"Regulation"],["2026-02-02","Buffalo Sabres",5,"Florida Panthers",3,"Regulation"],["2026-02-02","Ottawa Senators",3,"Pittsburgh Penguins",2,"Regulation"],["2026-02-02","New York Islanders",1,"Washington Capitals",4,"Regulation"],["2026-02-02","Montreal Canadiens",3,"Minnesota Wild",4,"OT"],["2026-02-02","St. Louis Blues",5,"Nashville Predators",6,"Regulation"],["2026-02-02","San Jose Sharks",3,"Chicago Blackhawks",6,"Regulation"],["2026-02-02","Winnipeg Jets",3,"Dallas Stars",4,"OT"],["2026-02-02","Detroit Red Wings",2,"Colorado Avalanche",0,"Regulation"],["2026-02-02","Vancouver Canucks",2,"Utah Mammoth",6,"Regulation"],["2026-02-02","Toronto Maple Leafs",4,"Calgary Flames",2,"Regulation"],["2026-02-03","Columbus Blue Jackets",3,"New Jersey Devils",0,"Regulation"],["2026-02-03","Washington Capitals",2,"Philadelphia Flyers",4,"Regulation"],["2026-02-03","Ottawa Senators",3,"Carolina Hurricanes",4,"Regulation"],["2026-02-03","Buffalo Sabres",3,"Tampa Bay Lightning",4,"OT"],["2026-02-03","Pittsburgh Penguins",4,"New York Islanders",5,"OT"],["2026-02-03","Toronto Maple Leafs",5,"Edmonton Oilers",2,"Regulation"],["2026-02-03","Seattle Kraken",2,"Anaheim Ducks",4,"Regulation"],["2026-02-04","Boston Bruins",4,"Florida Panthers",5,"SO"],["2026-02-04","Chicago Blackhawks",0,"Columbus Blue Jackets",4,"Regulation"],["2026-02-04","Montreal Canadiens",5,"Winnipeg Jets",1,"Regulation"],["2026-02-04","Minnesota Wild",6,"Nashville Predators",5,"OT"],["2026-02-04","San Jose Sharks",2,"Colorado Avalanche",4,"Regulation"],["2026-02-04","Detroit Red Wings",1,"Utah Mammoth",4,"Regulation"],["2026-02-04","St. Louis Blues",4,"Dallas Stars",5,"Regulation"],["2026-02-04","Edmonton Oilers",3,"Calgary Flames",4,"Regulation"],["2026-02-04","Vancouver Canucks",2,"Vegas Golden Knights",5,"Regulation"],["2026-02-04","Seattle Kraken",4,"Los Angeles Kings",2,"Regulation"],["2026-02-05","Pittsburgh Penguins",5,"Buffalo Sabres",2,"Regulation"],["2026-02-05","New York Islanders",3,"New Jersey Devils",1,"Regulation"],["2026-02-05","Carolina Hurricanes",2,"New York Rangers",0,"Regulation"],["2026-02-05","Ottawa Senators",2,"Philadelphia Flyers",1,"OT"],["2026-02-05","Nashville Predators",2,"Washington Capitals",4,"Regulation"],["2026-02-05","Florida Panthers",1,"Tampa Bay Lightning",6,"Regulation"],["2026-02-05","Los Angeles Kings",1,"Vegas Golden Knights",4,"Regulation"],["2026-02-25","Buffalo Sabres",2,"New Jersey Devils",1,"Regulation"],["2026-02-25","Philadelphia Flyers",1,"Washington Capitals",3,"Regulation"],["2026-02-25","Toronto Maple Leafs",2,"Tampa Bay Lightning",4,"Regulation"],["2026-02-25","Seattle Kraken",1,"Dallas Stars",4,"Regulation"],["2026-02-25","Colorado Avalanche",4,"Utah Mammoth",2,"Regulation"],["2026-02-25","Winnipeg Jets",3,"Vancouver Canucks",2,"OT"],["2026-02-25","Vegas Golden Knights",6,"Los Angeles Kings",4,"Regulation"],["2026-02-25","Edmonton Oilers",5,"Anaheim Ducks",6,"Regulation"],["2026-02-26","Columbus Blue Jackets",2,"Boston Bruins",4,"Regulation"],["2026-02-26","New York Islanders",4,"Montreal Canadiens",3,"OT"],["2026-02-26","Detroit Red Wings",2,"Ottawa Senators",1,"OT"],["2026-02-26","Toronto Maple Leafs",1,"Florida Panthers",5,"Regulation"],["2026-02-26","New Jersey Devils",1,"Pittsburgh Penguins",4,"Regulation"],["2026-02-26","Tampa Bay Lightning",4,"Carolina Hurricanes",5,"Regulation"],["2026-02-26","Philadelphia Flyers",3,"New York Rangers",2,"OT"],["2026-02-26","Seattle Kraken",1,"St. Louis Blues",5,"Regulation"],["2026-02-26","Chicago Blackhawks",2,"Nashville Predators",4,"Regulation"],["2026-02-26","Minnesota Wild",5,"Colorado Avalanche",2,"Regulation"],["2026-02-26","Calgary Flames",4,"San Jose Sharks",1,"Regulation"],["2026-02-26","Edmonton Oilers",8,"Los Angeles Kings",1,"Regulation"],["2026-02-27","Buffalo Sabres",3,"Florida Panthers",2,"Regulation"],["2026-02-27","Vegas Golden Knights",2,"Washington Capitals",3,"Regulation"],["2026-02-27","Minnesota Wild",2,"Utah Mammoth",5,"Regulation"],["2026-02-27","Winnipeg Jets",4,"Anaheim Ducks",5,"OT"],["2026-02-28","Pittsburgh Penguins",2,"New York Rangers",3,"SO"],["2026-02-28","Boston Bruins",1,"Philadelphia Flyers",3,"Regulation"],["2026-02-28","Edmonton Oilers",4,"San Jose Sharks",5,"Regulation"],["2026-02-28","New Jersey Devils",3,"St. Louis Blues",1,"Regulation"],["2026-02-28","New York Islanders",4,"Columbus Blue Jackets",3,"OT"],["2026-02-28","Chicago Blackhawks",1,"Colorado Avalanche",3,"Regulation"],["2026-02-28","Ottawa Senators",5,"Toronto Maple Leafs",2,"Regulation"],["2026-02-28","Washington Capitals",2,"Montreal Canadiens",6,"Regulation"],["2026-02-28","Buffalo Sabres",6,"Tampa Bay Lightning",2,"Regulation"],["2026-02-28","Detroit Red Wings",2,"Carolina Hurricanes",5,"Regulation"],["2026-02-28","Calgary Flames",0,"Los Angeles Kings",2,"Regulation"],["2026-02-28","Nashville Predators",2,"Dallas Stars",3,"OT"],["2026-02-28","Vancouver Canucks",1,"Seattle Kraken",5,"Regulation"],["2026-03-01","Vegas Golden Knights",0,"Pittsburgh Penguins",5,"Regulation"],["2026-03-01","Chicago Blackhawks",4,"Utah Mammoth",0,"Regulation"],["2026-03-01","Winnipeg Jets",1,"San Jose Sharks",2,"OT"],["2026-03-01","St. Louis Blues",3,"Minnesota Wild",1,"Regulation"],["2026-03-01","Florida Panthers",4,"New York Islanders",5,"Regulation"],["2026-03-01","Calgary Flames",2,"Anaheim Ducks",3,"SO"],["2026-03-02","Detroit Red Wings",4,"Nashville Predators",2,"Regulation"],["2026-03-02","Columbus Blue Jackets",5,"New York Rangers",4,"OT"],["2026-03-02","Philadelphia Flyers",3,"Toronto Maple Leafs",2,"SO"],["2026-03-02","Dallas Stars",6,"Vancouver Canucks",1,"Regulation"],["2026-03-02","Carolina Hurricanes",1,"Seattle Kraken",2,"Regulation"],["2026-03-02","Colorado Avalanche",4,"Los Angeles Kings",2,"Regulation"],["2026-03-03","Pittsburgh Penguins",1,"Boston Bruins",2,"Regulation"],["2026-03-03","Vegas Golden Knights",2,"Buffalo Sabres",3,"Regulation"],["2026-03-03","Florida Panthers",1,"New Jersey Devils",5,"Regulation"],["2026-03-03","Utah Mammoth",3,"Washington Capitals",2,"Regulation"],["2026-03-03","Nashville Predators",2,"Columbus Blue Jackets",3,"Regulation"],["2026-03-03","Chicago Blackhawks",2,"Winnipeg Jets",3,"OT"],["2026-03-03","Dallas Stars",6,"Calgary Flames",1,"Regulation"],["2026-03-03","Ottawa Senators",4,"Edmonton Oilers",5,"OT"],["2026-03-03","Tampa Bay Lightning",1,"Minnesota Wild",5,"Regulation"],["2026-03-03","Colorado Avalanche",5,"Anaheim Ducks",1,"Regulation"],["2026-03-03","Montreal Canadiens",5,"San Jose Sharks",7,"Regulation"],["2026-03-04","Vegas Golden Knights",4,"Detroit Red Wings",3,"OT"],["2026-03-04","Toronto Maple Leafs",3,"New Jersey Devils",4,"SO"],["2026-03-04","Carolina Hurricanes",6,"Vancouver Canucks",4,"Regulation"],["2026-03-04","New York Islanders",1,"Anaheim Ducks",5,"Regulation"],["2026-03-04","St. Louis Blues",3,"Seattle Kraken",2,"Regulation"],["2026-03-05","Toronto Maple Leafs",2,"New York Rangers",6,"Regulation"],["2026-03-05","Utah Mammoth",3,"Philadelphia Flyers",0,"Regulation"],["2026-03-05","Buffalo Sabres",5,"Pittsburgh Penguins",1,"Regulation"],["2026-03-05","Florida Panthers",2,"Columbus Blue Jackets",4,"Regulation"],["2026-03-05","Boston Bruins",3,"Nashville Predators",6,"Regulation"],["2026-03-05","Tampa Bay Lightning",1,"Winnipeg Jets",4,"Regulation"],["2026-03-05","Ottawa Senators",4,"Calgary Flames",1,"Regulation"],["2026-03-05","New York Islanders",3,"Los Angeles Kings",5,"Regulation"],["2026-03-06","Florida Panthers",3,"Detroit Red Wings",1,"Regulation"],["2026-03-06","Colorado Avalanche",5,"Dallas Stars",4,"SO"],["2026-03-06","Vancouver Canucks",6,"Chicago Blackhawks",3,"Regulation"],["2026-03-06","Carolina Hurricanes",6,"Edmonton Oilers",3,"Regulation"],["2026-03-06","Montreal Canadiens",5,"Anaheim Ducks",6,"SO"],["2026-03-06","Minnesota Wild",4,"Vegas Golden Knights",2,"Regulation"],["2026-03-06","St. Louis Blues",3,"San Jose Sharks",2,"OT"],["2026-03-07","Washington Capitals",1,"Boston Bruins",3,"Regulation"],["2026-03-07","New York Rangers",3,"New Jersey Devils",6,"Regulation"],["2026-03-07","Nashville Predators",2,"Buffalo Sabres",3,"Regulation"],["2026-03-07","Philadelphia Flyers",4,"Pittsburgh Penguins",3,"SO"],["2026-03-07","Tampa Bay Lightning",5,"Toronto Maple Leafs",2,"Regulation"],["2026-03-07","Utah Mammoth",5,"Columbus Blue Jackets",4,"OT"],["2026-03-07","Vancouver Canucks",2,"Winnipeg Jets",3,"OT"],["2026-03-07","Montreal Canadiens",4,"Los Angeles Kings",3,"Regulation"],["2026-03-07","Carolina Hurricanes",4,"Calgary Flames",5,"Regulation"],["2026-03-07","New York Islanders",2,"San Jose Sharks",1,"OT"],["2026-03-07","Ottawa Senators",7,"Seattle Kraken",4,"Regulation"],["2026-03-08","Minnesota Wild",2,"Colorado Avalanche",3,"SO"],["2026-03-08","Boston Bruins",4,"Pittsburgh Penguins",5,"OT"],["2026-03-08","Tampa Bay Lightning",7,"Buffalo Sabres",8,"Regulation"],["2026-03-08","Chicago Blackhawks",3,"Dallas Stars",4,"OT"],["2026-03-08","Detroit Red Wings",3,"New Jersey Devils",0,"Regulation"],["2026-03-08","St. Louis Blues",4,"Anaheim Ducks",0,"Regulation"],["2026-03-08","Edmonton Oilers",4,"Vegas Golden Knights",2,"Regulation"],["2026-03-09","Los Angeles Kings",5,"Columbus Blue Jackets",4,"OT"],["2026-03-09","New York Rangers",6,"Philadelphia Flyers",2,"Regulation"],["2026-03-09","Calgary Flames",3,"Washington Capitals",7,"Regulation"],["2026-03-09","Utah Mammoth",2,"Chicago Blackhawks",3,"OT"],["2026-03-09","Ottawa Senators",2,"Vancouver Canucks",0,"Regulation"],["2026-03-10","Los Angeles Kings",1,"Boston Bruins",2,"OT"],["2026-03-10","San Jose Sharks",3,"Buffalo Sabres",6,"Regulation"],["2026-03-10","Toronto Maple Leafs",1,"Montreal Canadiens",3,"Regulation"],["2026-03-10","Columbus Blue Jackets",5,"Tampa Bay Lightning",2,"Regulation"],["2026-03-10","Detroit Red Wings",3,"Florida Panthers",4,"Regulation"],["2026-03-10","Calgary Flames",0,"New York Rangers",4,"Regulation"],["2026-03-10","Pittsburgh Penguins",4,"Carolina Hurricanes",5,"SO"],["2026-03-10","New York Islanders",4,"St. Louis Blues",3,"OT"],["2026-03-10","Vegas Golden Knights",1,"Dallas Stars",2,"Regulation"],["2026-03-10","Utah Mammoth",0,"Minnesota Wild",5,"Regulation"],["2026-03-10","Anaheim Ducks",4,"Winnipeg Jets",1,"Regulation"],["2026-03-10","Edmonton Oilers",4,"Colorado Avalanche",3,"Regulation"],["2026-03-10","Nashville Predators",4,"Seattle Kraken",2,"Regulation"],["2026-03-11","Montreal Canadiens",3,"Ottawa Senators",2,"Regulation"],["2026-03-11","Washington Capitals",1,"Philadelphia Flyers",4,"Regulation"],["2026-03-12","San Jose Sharks",4,"Boston Bruins",2,"Regulation"],["2026-03-12","Washington Capitals",2,"Buffalo Sabres",1,"Regulation"],["2026-03-12","Anaheim Ducks",4,"Toronto Maple Leafs",6,"Regulation"],["2026-03-12","Detroit Red Wings",1,"Tampa Bay Lightning",4,"Regulation"],["2026-03-12","Columbus Blue Jackets",1,"Florida Panthers",2,"OT"],["2026-03-12","Calgary Flames",5,"New Jersey Devils",4,"Regulation"],["2026-03-12","St. Louis Blues",3,"Carolina Hurricanes",1,"Regulation"],["2026-03-12","Edmonton Oilers",2,"Dallas Stars",7,"Regulation"],["2026-03-12","Philadelphia Flyers",3,"Minnesota Wild",2,"SO"],["2026-03-12","New York Rangers",6,"Winnipeg Jets",3,"Regulation"],["2026-03-12","Chicago Blackhawks",3,"Utah Mammoth",2,"OT"],["2026-03-12","Nashville Predators",3,"Vancouver Canucks",4,"SO"],["2026-03-12","Pittsburgh Penguins",2,"Vegas Golden Knights",6,"Regulation"],["2026-03-12","Colorado Avalanche",5,"Seattle Kraken",1,"Regulation"],["2026-03-13","Los Angeles Kings",3,"New York Islanders",2,"Regulation"],["2026-03-13","Edmonton Oilers",2,"St. Louis Blues",3,"OT"],["2026-03-14","Anaheim Ducks",0,"Ottawa Senators",2,"Regulation"],["2026-03-14","Boston Bruins",3,"Washington Capitals",2,"SO"],["2026-03-14","Colorado Avalanche",1,"Winnipeg Jets",3,"Regulation"],["2026-03-14","New York Rangers",4,"Minnesota Wild",2,"Regulation"],["2026-03-14","Toronto Maple Leafs",2,"Buffalo Sabres",3,"SO"],["2026-03-14","San Jose Sharks",4,"Montreal Canadiens",2,"Regulation"],["2026-03-14","Carolina Hurricanes",4,"Tampa Bay Lightning",2,"Regulation"],["2026-03-14","Los Angeles Kings",4,"New Jersey Devils",6,"Regulation"],["2026-03-14","Calgary Flames",2,"New York Islanders",3,"Regulation"],["2026-03-14","Columbus Blue Jackets",2,"Philadelphia Flyers",1,"SO"],["2026-03-14","Detroit Red Wings",2,"Dallas Stars",3,"OT"],["2026-03-14","Pittsburgh Penguins",4,"Utah Mammoth",3,"Regulation"],["2026-03-14","Seattle Kraken",5,"Vancouver Canucks",2,"Regulation"],["2026-03-14","Chicago Blackhawks",0,"Vegas Golden Knights",4,"Regulation"],["2026-03-15","St. Louis Blues",2,"Winnipeg Jets",3,"Regulation"],["2026-03-15","San Jose Sharks",4,"Ottawa Senators",7,"Regulation"],["2026-03-15","Anaheim Ducks",4,"Montreal Canadiens",3,"Regulation"],["2026-03-15","Toronto Maple Leafs",4,"Minnesota Wild",2,"Regulation"],["2026-03-15","Nashville Predators",1,"Edmonton Oilers",3,"Regulation"],["2026-03-15","Florida Panthers",2,"Seattle Kraken",6,"Regulation"],["2026-03-16","Calgary Flames",2,"Detroit Red Wings",5,"Regulation"],["2026-03-16","Boston Bruins",3,"New Jersey Devils",4,"OT"],["2026-03-16","Los Angeles Kings",4,"New York Rangers",1,"Regulation"],["2026-03-16","Utah Mammoth",6,"Dallas Stars",3,"Regulation"],["2026-03-16","Pittsburgh Penguins",7,"Colorado Avalanche",2,"Regulation"],["2026-03-17","New York Islanders",3,"Toronto Maple Leafs",1,"Regulation"],["2026-03-17","Boston Bruins",2,"Montreal Canadiens",3,"OT"],["2026-03-17","Carolina Hurricanes",1,"Columbus Blue Jackets",5,"Regulation"],["2026-03-17","Minnesota Wild",4,"Chicago Blackhawks",3,"OT"],["2026-03-17","Nashville Predators",4,"Winnipeg Jets",3,"SO"],["2026-03-17","San Jose Sharks",3,"Edmonton Oilers",5,"Regulation"],["2026-03-17","Florida Panthers",2,"Vancouver Canucks",5,"Regulation"],["2026-03-17","Buffalo Sabres",2,"Vegas Golden Knights",0,"Regulation"],["2026-03-17","Tampa Bay Lightning",6,"Seattle Kraken",2,"Regulation"],["2026-03-18","New Jersey Devils",6,"New York Rangers",3,"Regulation"],["2026-03-18","Pittsburgh Penguins",5,"Carolina Hurricanes",6,"OT"],["2026-03-18","Ottawa Senators",1,"Washington Capitals",4,"Regulation"],["2026-03-18","Dallas Stars",2,"Colorado Avalanche",1,"SO"],["2026-03-18","St. Louis Blues",1,"Calgary Flames",2,"SO"],["2026-03-18","Philadelphia Flyers",3,"Anaheim Ducks",2,"OT"],["2026-03-19","Winnipeg Jets",1,"Boston Bruins",6,"Regulation"],["2026-03-19","New York Islanders",2,"Ottawa Senators",3,"Regulation"],["2026-03-19","Montreal Canadiens",1,"Detroit Red Wings",3,"Regulation"],["2026-03-19","New York Rangers",3,"Columbus Blue Jackets",6,"Regulation"],["2026-03-19","Chicago Blackhawks",2,"Minnesota Wild",1,"Regulation"],["2026-03-19","Seattle Kraken",1,"Nashville Predators",3,"Regulation"],["2026-03-19","Florida Panthers",4,"Edmonton Oilers",0,"Regulation"],["2026-03-19","Tampa Bay Lightning",6,"Vancouver Canucks",2,"Regulation"],["2026-03-19","Utah Mammoth",4,"Vegas Golden Knights",0,"Regulation"],["2026-03-19","Buffalo Sabres",5,"San Jose Sharks",0,"Regulation"],["2026-03-19","Philadelphia Flyers",4,"Los Angeles Kings",3,"SO"],["2026-03-20","Carolina Hurricanes",4,"Toronto Maple Leafs",3,"OT"],["2026-03-20","New Jersey Devils",1,"Washington Capitals",2,"Regulation"],["2026-03-20","Colorado Avalanche",4,"Chicago Blackhawks",1,"Regulation"],["2026-03-20","Florida Panthers",1,"Calgary Flames",4,"Regulation"],["2026-03-20","Anaheim Ducks",4,"Utah Mammoth",1,"Regulation"],["2026-03-21","Winnipeg Jets",4,"Pittsburgh Penguins",5,"SO"],["2026-03-21","Vegas Golden Knights",1,"Nashville Predators",4,"Regulation"],["2026-03-21","Dallas Stars",1,"Minnesota Wild",2,"OT"],["2026-03-21","Buffalo Sabres",4,"Los Angeles Kings",1,"Regulation"],["2026-03-21","Philadelphia Flyers",4,"San Jose Sharks",1,"Regulation"],["2026-03-21","Seattle Kraken",2,"Columbus Blue Jackets",5,"Regulation"],["2026-03-21","New York Islanders",3,"Montreal Canadiens",7,"Regulation"],["2026-03-21","Toronto Maple Leafs",2,"Ottawa Senators",5,"Regulation"],["2026-03-21","St. Louis Blues",3,"Vancouver Canucks",1,"Regulation"],["2026-03-21","Boston Bruins",4,"Detroit Red Wings",2,"Regulation"],["2026-03-21","Tampa Bay Lightning",5,"Edmonton Oilers",2,"Regulation"],["2026-03-22","Winnipeg Jets",3,"New York Rangers",2,"SO"],["2026-03-22","Colorado Avalanche",3,"Washington Capitals",2,"OT"],["2026-03-22","Carolina Hurricanes",5,"Pittsburgh Penguins",1,"Regulation"],["2026-03-22","Nashville Predators",3,"Chicago Blackhawks",2,"OT"],["2026-03-22","Columbus Blue Jackets",0,"New York Islanders",1,"Regulation"],["2026-03-22","Vegas Golden Knights",3,"Dallas Stars",2,"Regulation"],["2026-03-22","Tampa Bay Lightning",3,"Calgary Flames",4,"OT"],["2026-03-22","Buffalo Sabres",5,"Anaheim Ducks",6,"OT"],["2026-03-22","Los Angeles Kings",3,"Utah Mammoth",4,"OT"],["2026-03-23","Ottawa Senators",2,"New York Rangers",1,"Regulation"],["2026-03-24","Toronto Maple Leafs",4,"Boston Bruins",2,"Regulation"],["2026-03-24","Carolina Hurricanes",2,"Montreal Canadiens",5,"Regulation"],["2026-03-24","Ottawa Senators",3,"Detroit Red Wings",2,"Regulation"],["2026-03-24","Seattle Kraken",4,"Florida Panthers",5,"SO"],["2026-03-24","Chicago Blackhawks",4,"New York Islanders",3,"Regulation"],["2026-03-24","Columbus Blue Jackets",3,"Philadelphia Flyers",2,"Regulation"],["2026-03-24","Colorado Avalanche",6,"Pittsburgh Penguins",2,"Regulation"],["2026-03-24","Minnesota Wild",3,"Tampa Bay Lightning",6,"Regulation"],["2026-03-24","Washington Capitals",0,"St. Louis Blues",3,"Regulation"],["2026-03-24","San Jose Sharks",3,"Nashville Predators",6,"Regulation"],["2026-03-24","New Jersey Devils",6,"Dallas Stars",4,"Regulation"],["2026-03-24","Vegas Golden Knights",1,"Winnipeg Jets",4,"Regulation"],["2026-03-24","Los Angeles Kings",2,"Calgary Flames",3,"SO"],["2026-03-24","Edmonton Oilers",5,"Utah Mammoth",2,"Regulation"],["2026-03-24","Anaheim Ducks",5,"Vancouver Canucks",3,"Regulation"],["2026-03-25","Boston Bruins",4,"Buffalo Sabres",3,"OT"],["2026-03-25","New York Rangers",3,"Toronto Maple Leafs",4,"Regulation"],["2026-03-26","Columbus Blue Jackets",1,"Montreal Canadiens",2,"Regulation"],["2026-03-26","Pittsburgh Penguins",4,"Ottawa Senators",3,"SO"],["2026-03-26","Seattle Kraken",4,"Tampa Bay Lightning",3,"OT"],["2026-03-26","Minnesota Wild",3,"Florida Panthers",2,"Regulation"],["2026-03-26","Dallas Stars",1,"New York Islanders",2,"Regulation"],["2026-03-26","Chicago Blackhawks",1,"Philadelphia Flyers",5,"Regulation"],["2026-03-26","San Jose Sharks",1,"St. Louis Blues",2,"OT"],["2026-03-26","New Jersey Devils",4,"Nashville Predators",2,"Regulation"],["2026-03-26","Colorado Avalanche",3,"Winnipeg Jets",2,"Regulation"],["2026-03-26","Washington Capitals",7,"Utah Mammoth",4,"Regulation"],["2026-03-26","Anaheim Ducks",3,"Calgary Flames",2,"OT"],["2026-03-26","Edmonton Oilers",4,"Vegas Golden Knights",3,"OT"],["2026-03-26","Los Angeles Kings",4,"Vancouver Canucks",0,"Regulation"],["2026-03-27","Detroit Red Wings",5,"Buffalo Sabres",2,"Regulation"],["2026-03-27","Chicago Blackhawks",1,"New York Rangers",6,"Regulation"],["2026-03-28","Ottawa Senators",2,"Tampa Bay Lightning",4,"Regulation"],["2026-03-28","Florida Panthers",2,"New York Islanders",5,"Regulation"],["2026-03-28","Anaheim Ducks",2,"Edmonton Oilers",4,"Regulation"],["2026-03-28","Minnesota Wild",3,"Boston Bruins",6,"Regulation"],["2026-03-28","Dallas Stars",6,"Pittsburgh Penguins",3,"Regulation"],["2026-03-28","New Jersey Devils",2,"Carolina Hurricanes",5,"Regulation"],["2026-03-28","San Jose Sharks",3,"Columbus Blue Jackets",2,"Regulation"],["2026-03-28","Seattle Kraken",2,"Buffalo Sabres",3,"SO"],["2026-03-28","Toronto Maple Leafs",1,"St. Louis Blues",5,"Regulation"],["2026-03-28","Montreal Canadiens",4,"Nashville Predators",1,"Regulation"],["2026-03-28","Winnipeg Jets",4,"Colorado Avalanche",2,"Regulation"],["2026-03-28","Philadelphia Flyers",5,"Detroit Red Wings",3,"Regulation"],["2026-03-28","Utah Mammoth",6,"Los Angeles Kings",2,"Regulation"],["2026-03-28","Vancouver Canucks",3,"Calgary Flames",7,"Regulation"],["2026-03-28","Washington Capitals",5,"Vegas Golden Knights",4,"SO"],["2026-03-29","Florida Panthers",1,"New York Rangers",3,"Regulation"],["2026-03-29","Nashville Predators",2,"Tampa Bay Lightning",3,"Regulation"],["2026-03-29","Montreal Canadiens",3,"Carolina Hurricanes",1,"Regulation"],["2026-03-29","Boston Bruins",4,"Columbus Blue Jackets",3,"SO"],["2026-03-29","Chicago Blackhawks",3,"New Jersey Devils",5,"Regulation"],["2026-03-29","Dallas Stars",1,"Philadelphia Flyers",2,"OT"],["2026-03-30","Pittsburgh Penguins",8,"New York Islanders",3,"Regulation"],["2026-03-30","Calgary Flames",2,"Colorado Avalanche",9,"Regulation"],["2026-03-30","Vancouver Canucks",2,"Vegas Golden Knights",4,"Regulation"],["2026-03-30","Toronto Maple Leafs",5,"Anaheim Ducks",4,"OT"],["2026-03-30","St. Louis Blues",4,"San Jose Sharks",5,"Regulation"],["2026-03-31","Dallas Stars",3,"Boston Bruins",6,"Regulation"],["2026-03-31","New York Islanders",3,"Buffalo Sabres",4,"Regulation"],["2026-03-31","Montreal Canadiens",4,"Tampa Bay Lightning",1,"Regulation"],["2026-03-31","Ottawa Senators",3,"Florida Panthers",6,"Regulation"],["2026-03-31","New Jersey Devils",1,"New York Rangers",4,"Regulation"],["2026-03-31","Detroit Red Wings",1,"Pittsburgh Penguins",5,"Regulation"],["2026-03-31","Philadelphia Flyers",4,"Washington Capitals",6,"Regulation"],["2026-03-31","Carolina Hurricanes",5,"Columbus Blue Jackets",2,"Regulation"],["2026-03-31","Winnipeg Jets",4,"Chicago Blackhawks",3,"OT"],["2026-03-31","Seattle Kraken",0,"Edmonton Oilers",3,"Regulation"],["2026-04-01","Vancouver Canucks",8,"Colorado Avalanche",6,"Regulation"],["2026-04-01","St. Louis Blues",1,"Los Angeles Kings",2,"OT"],["2026-04-01","Anaheim Ducks",3,"San Jose Sharks",4,"Regulation"],["2026-04-02","Buffalo Sabres",1,"Ottawa Senators",4,"Regulation"],["2026-04-02","Pittsburgh Penguins",3,"Tampa Bay Lightning",6,"Regulation"],["2026-04-02","Boston Bruins",1,"Florida Panthers",2,"Regulation"],["2026-04-02","Montreal Canadiens",3,"New York Rangers",2,"Regulation"],["2026-04-02","Detroit Red Wings",4,"Philadelphia Flyers",2,"Regulation"],["2026-04-02","Columbus Blue Jackets",1,"Carolina Hurricanes",5,"Regulation"],["2026-04-02","Washington Capitals",3,"New Jersey Devils",7,"Regulation"],["2026-04-02","Winnipeg Jets",0,"Dallas Stars",3,"Regulation"],["2026-04-02","Vancouver Canucks",2,"Minnesota Wild",5,"Regulation"],["2026-04-02","Chicago Blackhawks",1,"Edmonton Oilers",3,"Regulation"],["2026-04-02","Calgary Flames",3,"Vegas Golden Knights",6,"Regulation"],["2026-04-02","Toronto Maple Leafs",1,"San Jose Sharks",4,"Regulation"],["2026-04-02","Utah Mammoth",6,"Seattle Kraken",2,"Regulation"],["2026-04-02","Nashville Predators",5,"Los Angeles Kings",4,"SO"],["2026-04-03","Philadelphia Flyers",4,"New York Islanders",1,"Regulation"],["2026-04-03","St. Louis Blues",6,"Anaheim Ducks",2,"Regulation"],["2026-04-04","Detroit Red Wings",1,"New York Rangers",4,"Regulation"],["2026-04-04","Minnesota Wild",4,"Ottawa Senators",1,"Regulation"],["2026-04-04","Colorado Avalanche",2,"Dallas Stars",0,"Regulation"],["2026-04-04","Boston Bruins",1,"Tampa Bay Lightning",3,"Regulation"],["2026-04-04","Florida Panthers",4,"Pittsburgh Penguins",9,"Regulation"],["2026-04-04","Montreal Canadiens",4,"New Jersey Devils",3,"SO"],["2026-04-04","Buffalo Sabres",2,"Washington Capitals",6,"Regulation"],["2026-04-04","New York Islanders",3,"Carolina Hurricanes",4,"Regulation"],["2026-04-04","Winnipeg Jets",2,"Columbus Blue Jackets",1,"Regulation"],["2026-04-04","Utah Mammoth",7,"Vancouver Canucks",4,"Regulation"],["2026-04-04","Toronto Maple Leafs",6,"Los Angeles Kings",7,"OT"],["2026-04-04","Vegas Golden Knights",5,"Edmonton Oilers",1,"Regulation"],["2026-04-04","Calgary Flames",5,"Anaheim Ducks",3,"Regulation"],["2026-04-04","Nashville Predators",6,"San Jose Sharks",3,"Regulation"],["2026-04-04","Chicago Blackhawks",4,"Seattle Kraken",2,"Regulation"],["2026-04-05","Minnesota Wild",5,"Detroit Red Wings",4,"Regulation"],["2026-04-05","Florida Panthers",2,"Pittsburgh Penguins",5,"Regulation"],["2026-04-05","Boston Bruins",1,"Philadelphia Flyers",2,"OT"],["2026-04-05","Carolina Hurricanes",3,"Ottawa Senators",6,"Regulation"],["2026-04-05","New Jersey Devils",3,"Montreal Canadiens",0,"Regulation"],["2026-04-05","Washington Capitals",1,"New York Rangers",8,"Regulation"],["2026-04-05","St. Louis Blues",3,"Colorado Avalanche",2,"Regulation"],["2026-04-06","Tampa Bay Lightning",2,"Buffalo Sabres",4,"Regulation"],["2026-04-06","Seattle Kraken",2,"Winnipeg Jets",6,"Regulation"],["2026-04-06","Chicago Blackhawks",2,"San Jose Sharks",3,"Regulation"],["2026-04-06","Nashville Predators",2,"Los Angeles Kings",3,"SO"],["2026-04-07","Florida Panthers",3,"Montreal Canadiens",4,"SO"],["2026-04-07","Tampa Bay Lightning",2,"Ottawa Senators",6,"Regulation"],["2026-04-07","Columbus Blue Jackets",4,"Detroit Red Wings",3,"SO"],["2026-04-07","Philadelphia Flyers",5,"New Jersey Devils",1,"Regulation"],["2026-04-07","Boston Bruins",5,"Carolina Hurricanes",6,"OT"],["2026-04-07","Colorado Avalanche",3,"St. Louis Blues",1,"Regulation"],["2026-04-07","Calgary Flames",3,"Dallas Stars",4,"OT"],["2026-04-07","Seattle Kraken",2,"Minnesota Wild",5,"Regulation"],["2026-04-07","Edmonton Oilers",5,"Utah Mammoth",6,"OT"],["2026-04-07","Vegas Golden Knights",2,"Vancouver Canucks",1,"Regulation"],["2026-04-07","Nashville Predators",5,"Anaheim Ducks",0,"Regulation"],["2026-04-08","Buffalo Sabres",5,"New York Rangers",3,"Regulation"],["2026-04-08","Washington Capitals",4,"Toronto Maple Leafs",0,"Regulation"],["2026-04-08","Edmonton Oilers",5,"San Jose Sharks",2,"Regulation"],["2026-04-09","Toronto Maple Leafs",3,"New York Islanders",5,"Regulation"],["2026-04-09","Columbus Blue Jackets",0,"Buffalo Sabres",5,"Regulation"],["2026-04-09","Tampa Bay Lightning",1,"Montreal Canadiens",2,"Regulation"],["2026-04-09","Florida Panthers",1,"Ottawa Senators",5,"Regulation"],["2026-04-09","Philadelphia Flyers",3,"Detroit Red Wings",6,"Regulation"],["2026-04-09","Pittsburgh Penguins",5,"New Jersey Devils",2,"Regulation"],["2026-04-09","Winnipeg Jets",3,"St. Louis Blues",2,"Regulation"],["2026-04-09","Carolina Hurricanes",7,"Chicago Blackhawks",2,"Regulation"],["2026-04-09","Minnesota Wild",4,"Dallas Stars",5,"Regulation"],["2026-04-09","Calgary Flames",1,"Colorado Avalanche",3,"Regulation"],["2026-04-09","Nashville Predators",1,"Utah Mammoth",4,"Regulation"],["2026-04-09","San Jose Sharks",1,"Anaheim Ducks",6,"Regulation"],["2026-04-09","Vegas Golden Knights",3,"Seattle Kraken",4,"SO"],["2026-04-09","Vancouver Canucks",1,"Los Angeles Kings",4,"Regulation"],["2026-04-11","Tampa Bay Lightning",2,"Boston Bruins",1,"Regulation"],["2026-04-11","Ottawa Senators",3,"New York Islanders",0,"Regulation"],["2026-04-11","Washington Capitals",6,"Pittsburgh Penguins",3,"Regulation"],["2026-04-11","Edmonton Oilers",0,"Los Angeles Kings",1,"Regulation"],["2026-04-11","New Jersey Devils",5,"Detroit Red Wings",3,"Regulation"],["2026-04-11","St. Louis Blues",5,"Chicago Blackhawks",3,"Regulation"],["2026-04-11","Minnesota Wild",1,"Nashville Predators",2,"Regulation"],["2026-04-11","New York Rangers",0,"Dallas Stars",2,"Regulation"],["2026-04-11","Carolina Hurricanes",4,"Utah Mammoth",1,"Regulation"],["2026-04-11","Florida Panthers",6,"Toronto Maple Leafs",2,"Regulation"],["2026-04-11","Columbus Blue Jackets",5,"Montreal Canadiens",2,"Regulation"],["2026-04-11","Philadelphia Flyers",7,"Winnipeg Jets",1,"Regulation"],["2026-04-11","Calgary Flames",1,"Seattle Kraken",4,"Regulation"],["2026-04-11","Vegas Golden Knights",3,"Colorado Avalanche",2,"OT"],["2026-04-11","Vancouver Canucks",4,"San Jose Sharks",3,"SO"],["2026-04-12","Pittsburgh Penguins",0,"Washington Capitals",3,"Regulation"],["2026-04-12","Montreal Canadiens",4,"New York Islanders",1,"Regulation"],["2026-04-12","Boston Bruins",3,"Columbus Blue Jackets",2,"Regulation"],["2026-04-12","Ottawa Senators",3,"New Jersey Devils",4,"OT"],["2026-04-12","Vancouver Canucks",4,"Anaheim Ducks",3,"OT"],["2026-04-12","Utah Mammoth",1,"Calgary Flames",4,"Regulation"],["2026-04-13","Detroit Red Wings",3,"Tampa Bay Lightning",4,"OT"],["2026-04-13","New York Rangers",2,"Florida Panthers",3,"Regulation"],["2026-04-13","Carolina Hurricanes",2,"Philadelphia Flyers",3,"SO"],["2026-04-13","Dallas Stars",6,"Toronto Maple Leafs",5,"Regulation"],["2026-04-13","Minnesota Wild",3,"St. Louis Blues",6,"Regulation"],["2026-04-13","San Jose Sharks",3,"Nashville Predators",2,"Regulation"],["2026-04-13","Buffalo Sabres",5,"Chicago Blackhawks",1,"Regulation"],["2026-04-13","Colorado Avalanche",2,"Edmonton Oilers",1,"SO"],["2026-04-13","Los Angeles Kings",5,"Seattle Kraken",3,"Regulation"],["2026-04-13","Winnipeg Jets",2,"Vegas Golden Knights",6,"Regulation"],["2026-04-14","New Jersey Devils",0,"Boston Bruins",4,"Regulation"],["2026-04-14","Carolina Hurricanes",2,"New York Islanders",1,"Regulation"],["2026-04-14","Montreal Canadiens",2,"Philadelphia Flyers",4,"Regulation"],["2026-04-14","Washington Capitals",2,"Columbus Blue Jackets",1,"Regulation"],["2026-04-14","Anaheim Ducks",2,"Minnesota Wild",3,"Regulation"],["2026-04-14","Winnipeg Jets",3,"Utah Mammoth",5,"Regulation"],["2026-04-14","Colorado Avalanche",3,"Calgary Flames",1,"Regulation"],["2026-04-14","Pittsburgh Penguins",5,"St. Louis Blues",7,"Regulation"],["2026-04-14","Los Angeles Kings",3,"Vancouver Canucks",4,"OT"],["2026-04-15","Dallas Stars",4,"Buffalo Sabres",3,"SO"],["2026-04-15","New York Rangers",4,"Tampa Bay Lightning",2,"Regulation"],["2026-04-15","Detroit Red Wings",1,"Florida Panthers",8,"Regulation"],["2026-04-15","Toronto Maple Leafs",1,"Ottawa Senators",3,"Regulation"],["2026-04-15","San Jose Sharks",2,"Chicago Blackhawks",5,"Regulation"],["2026-04-15","Seattle Kraken",1,"Vegas Golden Knights",4,"Regulation"],["2026-04-16","St. Louis Blues",5,"Utah Mammoth",3,"Regulation"],["2026-04-16","Anaheim Ducks",5,"Nashville Predators",4,"Regulation"],["2026-04-16","San Jose Sharks",6,"Winnipeg Jets",1,"Regulation"],["2026-04-16","Los Angeles Kings",1,"Calgary Flames",3,"Regulation"],["2026-04-16","Vancouver Canucks",1,"Edmonton Oilers",6,"Regulation"],["2026-04-16","Seattle Kraken",0,"Colorado Avalanche",2,"Regulation"]];
+
+// ── Team registry ──────────────────────────────────────────────
+const TEAMS = {
+  'Anaheim Ducks':         { abbr: 'ANA', color: '#F4823A', div: 'PAC' },
+  'Boston Bruins':         { abbr: 'BOS', color: '#FFB81C', div: 'ATL' },
+  'Buffalo Sabres':        { abbr: 'BUF', color: '#4488cc', div: 'ATL' },
+  'Calgary Flames':        { abbr: 'CGY', color: '#D2001C', div: 'PAC' },
+  'Carolina Hurricanes':   { abbr: 'CAR', color: '#ee3333', div: 'MET' },
+  'Chicago Blackhawks':    { abbr: 'CHI', color: '#FF6666', div: 'CEN' },
+  'Colorado Avalanche':    { abbr: 'COL', color: '#8B3A5A', div: 'CEN' },
+  'Columbus Blue Jackets': { abbr: 'CBJ', color: '#5590cc', div: 'MET' },
+  'Dallas Stars':          { abbr: 'DAL', color: '#00b870', div: 'CEN' },
+  'Detroit Red Wings':     { abbr: 'DET', color: '#CE1126', div: 'ATL' },
+  'Edmonton Oilers':       { abbr: 'EDM', color: '#FF6600', div: 'PAC' },
+  'Florida Panthers':      { abbr: 'FLA', color: '#3a66aa', div: 'ATL' },
+  'Los Angeles Kings':     { abbr: 'LAK', color: '#A2AAAD', div: 'PAC' },
+  'Minnesota Wild':        { abbr: 'MIN', color: '#3aaa70', div: 'CEN' },
+  'Montreal Canadiens':    { abbr: 'MTL', color: '#BF1F2D', div: 'ATL' },
+  'Nashville Predators':   { abbr: 'NSH', color: '#f0cc20', div: 'CEN' },
+  'New Jersey Devils':     { abbr: 'NJD', color: '#CC0000', div: 'MET' },
+  'New York Islanders':    { abbr: 'NYI', color: '#FF9933', div: 'MET' },
+  'New York Rangers':      { abbr: 'NYR', color: '#0055cc', div: 'MET' },
+  'Ottawa Senators':       { abbr: 'OTT', color: '#D04030', div: 'ATL' },
+  'Philadelphia Flyers':   { abbr: 'PHI', color: '#FF6820', div: 'MET' },
+  'Pittsburgh Penguins':   { abbr: 'PIT', color: '#D4C060', div: 'MET' },
+  'San Jose Sharks':       { abbr: 'SJS', color: '#009090', div: 'PAC' },
+  'Seattle Kraken':        { abbr: 'SEA', color: '#70cccc', div: 'PAC' },
+  'St. Louis Blues':       { abbr: 'STL', color: '#3366cc', div: 'CEN' },
+  'Tampa Bay Lightning':   { abbr: 'TBL', color: '#4499ff', div: 'ATL' },
+  'Toronto Maple Leafs':   { abbr: 'TOR', color: '#0055aa', div: 'ATL' },
+  'Utah Mammoth':          { abbr: 'UTA', color: '#55aadd', div: 'CEN' },
+  'Vancouver Canucks':     { abbr: 'VAN', color: '#00a050', div: 'PAC' },
+  'Vegas Golden Knights':  { abbr: 'VGK', color: '#C4A55A', div: 'PAC' },
+  'Washington Capitals':   { abbr: 'WSH', color: '#C8102E', div: 'MET' },
+  'Winnipeg Jets':         { abbr: 'WPG', color: '#9B4060', div: 'CEN' },
+};
+
+// ATL + MET = EAST, CEN + PAC = WEST
+const DIV_CONF = { ATL: 'EAST', MET: 'EAST', CEN: 'WEST', PAC: 'WEST' };
+
+const TEAM_NAMES = Object.keys(TEAMS).sort();
+
+// ── Layout ─────────────────────────────────────────────────────
+const START_PAD_DAYS = 3;
+const DAY_W = 12;
+const MARGIN_TOP = 34;
+const MARGIN_BOTTOM = 10;
+const N_LANES = 32;
+let LANE_H = 24;
+let CANVAS_H = 0;
+
+// ── Data ───────────────────────────────────────────────────────
+let dates = [];
+let rankHistory    = {};   // { name: number[] }
+let playoffHistory = {};   // { name: boolean[] }  true = in playoffs that date
+let seasonStart = null;
+let totalDays = 0;
+
+// ── State ──────────────────────────────────────────────────────
+let currentIdx   = 0;
+let subFrame     = 0;
+let isPlaying    = false;
+let rafId        = null;
+let lastTs       = null;
+let selectedTeam = null;
+
+// ── Canvases ───────────────────────────────────────────────────
+const mainCanvas  = document.getElementById('mainCanvas');
+const ctx         = mainCanvas.getContext('2d');
+const leftCanvas  = document.getElementById('leftCanvas');
+const lctx        = leftCanvas.getContext('2d');
+const rightCanvas = document.getElementById('rightCanvas');
+const rctx        = rightCanvas.getContext('2d');
+
+// ── Standings engine ───────────────────────────────────────────
+function makeStandings() {
+  const s = {};
+  for (const n of TEAM_NAMES) s[n] = { pts:0, gp:0, rw:0, row:0, gf:0, ga:0, soW:0, soL:0 };
+  return s;
+}
+
+function applyGame(s, g) {
+  const h = s[g[3]], v = s[g[1]];
+  if (!h || !v) return;
+  h.gp++; v.gp++;
+  h.gf += g[4]; h.ga += g[2];
+  v.gf += g[2]; v.ga += g[4];
+  const hw  = g[4] > g[2];
+  const reg = g[5] === 'Regulation';
+  const ot  = g[5] === 'OT';
+  const so  = g[5] === 'SO';
+  if (hw) {
+    h.pts += 2; if (reg) h.rw++; if (reg||ot) h.row++; if (so) h.soW++;
+    if (ot||so) v.pts++; if (so) v.soL++;
+  } else {
+    v.pts += 2; if (reg) v.rw++; if (reg||ot) v.row++; if (so) v.soW++;
+    if (ot||so) h.pts++; if (so) h.soL++;
+  }
+}
+
+// NHL 2025-26 tiebreakers: pts% → RW → ROW → GD(SO-adj) → GF(SO-adj)
+// SO win = +1 GF in tiebreaker; SO loss = +1 GA in tiebreaker
+function sortedByStandings(s) {
+  return TEAM_NAMES.map(n => {
+    const t = s[n];
+    const gdTB = (t.gf + t.soW) - (t.ga + t.soL);
+    const gfTB = t.gf + t.soW;
+    return { n, div: TEAMS[n].div, conf: DIV_CONF[TEAMS[n].div],
+             ptsPct: t.gp > 0 ? t.pts/(t.gp*2) : 0,
+             rw: t.rw, row: t.row, gdTB, gfTB };
+  }).sort((a,b) =>
+    (b.ptsPct-a.ptsPct)||(b.rw-a.rw)||(b.row-a.row)||(b.gdTB-a.gdTB)||(b.gfTB-a.gfTB)
+  );
+}
+
+function computeRanks(sorted) {
+  const ranks = {};
+  let i = 0;
+  while (i < sorted.length) {
+    const ref = sorted[i]; let j = i+1;
+    while (j < sorted.length) {
+      const t = sorted[j];
+      if (t.ptsPct===ref.ptsPct && t.rw===ref.rw &&
+          t.row===ref.row && t.gdTB===ref.gdTB && t.gfTB===ref.gfTB) j++;
+      else break;
+    }
+    for (let k=i; k<j; k++) ranks[sorted[k].n] = i+1;
+    i = j;
+  }
+  return ranks;
+}
+
+// NHL playoff format: top 3 per division + 2 wildcards per conference
+function computePlayoffSet(sorted) {
+  const inSet = new Set();
+  const divCount  = { ATL:0, MET:0, CEN:0, PAC:0 };
+  const wcEast = [], wcWest = [];
+  for (const t of sorted) {
+    if (divCount[t.div] < 3) { inSet.add(t.n); divCount[t.div]++; }
+    else { (t.conf === 'EAST' ? wcEast : wcWest).push(t.n); }
+  }
+  for (const n of wcEast.slice(0,2)) inSet.add(n);
+  for (const n of wcWest.slice(0,2)) inSet.add(n);
+  return inSet;
+}
+
+function buildTimeline() {
+  const dateSet = new Set(RAW_GAMES.map(g => g[0]));
+  dates = Array.from(dateSet).sort();
+  seasonStart = dates[0];
+  const msStart = Date.parse(seasonStart + 'T12:00:00Z');
+  const msEnd   = Date.parse(dates[dates.length-1] + 'T12:00:00Z');
+  totalDays = Math.round((msEnd-msStart)/86400000) + 1 + START_PAD_DAYS;
+
+  for (const n of TEAM_NAMES) { rankHistory[n] = []; playoffHistory[n] = []; }
+
+  const s = makeStandings();
+  const byDate = {};
+  for (const g of RAW_GAMES) { if (!byDate[g[0]]) byDate[g[0]]=[]; byDate[g[0]].push(g); }
+
+  for (const date of dates) {
+    for (const g of (byDate[date]||[])) applyGame(s, g);
+    const sorted    = sortedByStandings(s);
+    const ranks     = computeRanks(sorted);
+    const playoffSet = computePlayoffSet(sorted);
+    for (const n of TEAM_NAMES) {
+      rankHistory[n].push(ranks[n]);
+      playoffHistory[n].push(playoffSet.has(n));
+    }
+  }
+}
+
+// ── Coordinate helpers ─────────────────────────────────────────
+function dateToX(dateStr) {
+  const ms = Date.parse(dateStr + 'T12:00:00Z') - Date.parse(seasonStart + 'T12:00:00Z');
+  return (START_PAD_DAYS + Math.round(ms/86400000)) * DAY_W;
+}
+function rankToY(rank) { return MARGIN_TOP + (rank-1)*LANE_H + LANE_H/2; }
+
+function getTeamXY(name, idx, sf) {
+  const h = rankHistory[name];
+  const i = Math.min(idx, h.length-1);
+  const x1 = dateToX(dates[i]), y1 = rankToY(h[i]);
+  if (sf > 0 && i+1 < h.length) {
+    const x2 = dateToX(dates[i+1]), y2 = rankToY(h[i+1]);
+    return [x1+(x2-x1)*sf, y1+(y2-y1)*sf];
+  }
+  return [x1, y1];
+}
+
+// ── Setup ──────────────────────────────────────────────────────
+function setupLayout() {
+  CANVAS_H = document.getElementById('main').clientHeight;
+  LANE_H = Math.max(14, Math.floor((CANVAS_H-MARGIN_TOP-MARGIN_BOTTOM)/N_LANES));
+  const totalW = totalDays * DAY_W + 20;
+  mainCanvas.width = totalW;  mainCanvas.height = CANVAS_H;
+  leftCanvas.width = 28;      leftCanvas.height = CANVAS_H;
+  rightCanvas.width = 62;     rightCanvas.height = CANVAS_H;
+}
+
+// ── Background ─────────────────────────────────────────────────
+function drawBg() {
+  const w = mainCanvas.width;
+  ctx.fillStyle = '#0c0c14';
+  ctx.fillRect(0, 0, w, CANVAS_H);
+
+  // Base alternating grey bands
+  for (let r=1; r<=32; r++) {
+    if (r%2===0) { ctx.fillStyle='rgba(255,255,255,0.016)'; ctx.fillRect(0,rankToY(r)-LANE_H/2,w,LANE_H); }
+  }
+
+  // Green lane segments: for each date span, highlight ranks occupied by playoff teams
+  for (let i=0; i<dates.length; i++) {
+    const x1 = dateToX(dates[i]);
+    const x2 = i+1 < dates.length ? dateToX(dates[i+1]) : w;
+    if (x2 <= x1) continue;
+
+    // Collect which ranks have a playoff team this segment
+    const playoffRanks = new Set();
+    for (const name of TEAM_NAMES) {
+      if (playoffHistory[name][i]) playoffRanks.add(rankHistory[name][i]);
+    }
+    for (const rank of playoffRanks) {
+      const y = rankToY(rank) - LANE_H/2;
+      // Alternating shades so adjacent green lanes stay distinct
+      ctx.fillStyle = rank%2===1 ? 'rgba(30,110,30,0.22)' : 'rgba(30,110,30,0.13)';
+      ctx.fillRect(x1, y, x2-x1, LANE_H);
+    }
+  }
+
+  // Playoff cut line
+  const cutY = rankToY(16)+LANE_H/2;
+  ctx.save();
+  ctx.strokeStyle = 'rgba(60,180,60,0.25)';
+  ctx.setLineDash([6,4]); ctx.lineWidth=1;
+  ctx.beginPath(); ctx.moveTo(0,cutY); ctx.lineTo(w,cutY); ctx.stroke();
+  ctx.restore();
+  ctx.font='9px sans-serif'; ctx.fillStyle='#1e3a1e'; ctx.textAlign='left';
+  ctx.fillText('playoff cut', 4, cutY-3);
+
+  // Month lines
+  const months = [
+    ['Oct','2025-10-01'],['Nov','2025-11-01'],['Dec','2025-12-01'],
+    ['Jan','2026-01-01'],['Feb','2026-02-01'],['Mar','2026-03-01'],['Apr','2026-04-01'],
+  ];
+  ctx.font='11px sans-serif';
+  for (const [label,date] of months) {
+    if (date < seasonStart) continue;
+    const x = dateToX(date); if (x<0||x>w) continue;
+    ctx.save();
+    ctx.strokeStyle='rgba(255,255,255,0.04)'; ctx.lineWidth=1;
+    ctx.beginPath(); ctx.moveTo(x,MARGIN_TOP); ctx.lineTo(x,CANVAS_H-MARGIN_BOTTOM); ctx.stroke();
+    ctx.restore();
+    ctx.textAlign='left'; ctx.fillStyle='#22223a'; ctx.fillText(label, x+3, 15);
+    if (date.startsWith('2026')) { ctx.fillStyle='#1a1a30'; ctx.fillText('2026',x+3,28); }
+  }
+}
+
+// ── Trails ─────────────────────────────────────────────────────
+function drawTrails(idx, sf) {
+  const lim = Math.min(idx, dates.length-1);
+  const hasSelection = selectedTeam !== null;
+
+  // Draw non-selected teams first, then selected on top
+  const drawOrder = hasSelection
+    ? [...TEAM_NAMES.filter(n=>n!==selectedTeam), selectedTeam]
+    : TEAM_NAMES;
+
+  for (const name of drawOrder) {
+    const team = TEAMS[name];
+    const h = rankHistory[name];
+    if (!h.length) continue;
+
+    const isSelected = name === selectedTeam;
+    const fadeOut    = hasSelection && !isSelected;
+
+    ctx.save();
+    ctx.strokeStyle  = team.color;
+    ctx.lineWidth    = isSelected ? 3.5 : 1.8;
+    ctx.lineJoin     = 'round';
+    ctx.lineCap      = 'round';
+    ctx.globalAlpha  = fadeOut ? 0.1 : (isSelected ? 1.0 : 0.72);
+
+    if (isSelected) {
+      ctx.shadowBlur  = 14;
+      ctx.shadowColor = team.color;
+    }
+
+    ctx.beginPath();
+    ctx.moveTo(0, rankToY(1));
+    for (let i=0; i<=lim; i++) ctx.lineTo(dateToX(dates[i]), rankToY(h[i]));
+    if (sf>0 && lim<h.length-1) {
+      const [cx,cy] = getTeamXY(name, lim, sf);
+      ctx.lineTo(cx, cy);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+// ── Dots ───────────────────────────────────────────────────────
+function drawDots(idx, sf) {
+  const hasSelection = selectedTeam !== null;
+  const i = Math.min(idx, dates.length-1);
+
+  // Draw non-selected first, selected on top
+  const drawOrder = hasSelection
+    ? [...TEAM_NAMES.filter(n=>n!==selectedTeam), selectedTeam]
+    : TEAM_NAMES;
+
+  for (const name of drawOrder) {
+    const h = rankHistory[name];
+    if (!h.length) continue;
+
+    const isSelected  = name === selectedTeam;
+    const fadeOut     = hasSelection && !isSelected;
+    const inPlayoffs  = playoffHistory[name][i];
+
+    const [cx, cy] = getTeamXY(name, idx, sf);
+
+    ctx.save();
+    ctx.globalAlpha = fadeOut ? 0.15 : 1.0;
+
+    // Playoff green ring (drawn first, behind dot)
+    if (inPlayoffs && !fadeOut) {
+      ctx.beginPath();
+      ctx.arc(cx, cy, isSelected ? 9 : 7, 0, Math.PI*2);
+      ctx.strokeStyle = 'rgba(80,220,80,0.75)';
+      ctx.lineWidth = isSelected ? 2.5 : 1.5;
+      ctx.stroke();
+    }
+
+    // Team dot
+    if (isSelected) { ctx.shadowBlur=16; ctx.shadowColor=TEAMS[name].color; }
+    ctx.beginPath();
+    ctx.arc(cx, cy, isSelected ? 5.5 : 4, 0, Math.PI*2);
+    ctx.fillStyle = TEAMS[name].color;
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = isSelected ? 'rgba(255,255,255,0.9)' : 'rgba(255,255,255,0.45)';
+    ctx.lineWidth = isSelected ? 1.5 : 0.8;
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+// ── Playhead ───────────────────────────────────────────────────
+function drawPlayhead(idx, sf) {
+  if (!dates.length || idx<0) return;
+  const i = Math.min(idx, dates.length-1);
+  let x = dateToX(dates[i]);
+  if (sf>0 && i+1<dates.length) x += (dateToX(dates[i+1])-x)*sf;
+  ctx.save();
+  ctx.strokeStyle='rgba(255,255,255,0.18)'; ctx.lineWidth=1; ctx.setLineDash([3,3]);
+  ctx.beginPath(); ctx.moveTo(x,MARGIN_TOP); ctx.lineTo(x,CANVAS_H-MARGIN_BOTTOM); ctx.stroke();
+  ctx.restore();
+}
+
+// ── Left panel ─────────────────────────────────────────────────
+function drawLeftPanel() {
+  lctx.fillStyle='#0c0c14'; lctx.fillRect(0,0,28,CANVAS_H);
+  lctx.font='9px monospace'; lctx.textAlign='right';
+  for (let r=1; r<=32; r++) {
+    const y = rankToY(r); if (y<0||y>CANVAS_H) continue;
+    if (r%2===0) { lctx.fillStyle='rgba(255,255,255,0.016)'; lctx.fillRect(0,y-LANE_H/2,28,LANE_H); }
+    lctx.fillStyle = r<=16 ? '#384a60' : '#2a2a40';
+    lctx.fillText(r, 24, y+3.5);
+  }
+}
+
+// ── Right panel ────────────────────────────────────────────────
+function drawRightPanel(idx) {
+  rctx.fillStyle='#0c0c14'; rctx.fillRect(0,0,62,CANVAS_H);
+  if (!dates.length || idx<0) return;
+  const i = Math.min(idx, dates.length-1);
+  const fontSize = Math.min(10, LANE_H-4);
+  rctx.font = fontSize + 'px monospace';
+
+  const byRank = {};
+  for (const name of TEAM_NAMES) {
+    const rank = rankHistory[name][i]||32;
+    if (!byRank[rank]) byRank[rank]=[];
+    byRank[rank].push(name);
+  }
+
+  for (const [rankStr, teamList] of Object.entries(byRank)) {
+    const rank  = +rankStr;
+    const baseY = rankToY(rank);
+    const step  = teamList.length>1 ? Math.min(LANE_H/teamList.length,9) : 0;
+    const startY = baseY - step*(teamList.length-1)/2;
+
+    teamList.forEach((name, ti) => {
+      const y = startY + ti*step;
+      if (y<MARGIN_TOP||y>CANVAS_H) return;
+
+      const isSelected  = name === selectedTeam;
+      const inPlayoffs  = playoffHistory[name][i];
+      const hasSelection = selectedTeam !== null;
+      const fadeOut     = hasSelection && !isSelected;
+
+      // Selection highlight background
+      if (isSelected) {
+        rctx.fillStyle = 'rgba(255,255,255,0.08)';
+        rctx.fillRect(0, y-LANE_H/2+1, 62, LANE_H-2);
+      }
+
+      // Playoff indicator dot
+      const dotColor = inPlayoffs ? '#44cc44' : '#2a2a3a';
+      rctx.beginPath();
+      rctx.arc(7, y, 3, 0, Math.PI*2);
+      rctx.fillStyle = fadeOut ? '#1a1a28' : dotColor;
+      rctx.fill();
+
+      // Team abbreviation
+      rctx.fillStyle = fadeOut ? '#252530' : (isSelected ? '#ffffff' : TEAMS[name].color);
+      rctx.textAlign = 'left';
+      rctx.fillText(TEAMS[name].abbr, 14, y+3.5);
+    });
+  }
+}
+
+// ── Full render ────────────────────────────────────────────────
+function render(idx, sf=0) {
+  drawBg();
+  drawTrails(idx, sf);
+  drawDots(idx, sf);
+  drawPlayhead(idx, sf);
+  drawLeftPanel();
+  drawRightPanel(idx);
+}
+
+// ── Auto-scroll ────────────────────────────────────────────────
+function autoScroll(idx, sf) {
+  const sa = document.getElementById('scroll-area');
+  const i  = Math.min(idx, dates.length-1);
+  let x    = dateToX(dates[i]);
+  if (sf>0&&i+1<dates.length) x += (dateToX(dates[i+1])-x)*sf;
+  const vw = sa.clientWidth;
+  if (x > sa.scrollLeft + vw*0.7) sa.scrollLeft = x - vw*0.7;
+}
+
+// ── Animation ──────────────────────────────────────────────────
+function animate(ts) {
+  if (!isPlaying) return;
+  const speed = +document.getElementById('speedSelect').value;
+  if (lastTs !== null) {
+    const dt = ts - lastTs;
+    subFrame += dt * speed / 350;
+    while (subFrame >= 1) {
+      subFrame -= 1; currentIdx++;
+      if (currentIdx >= dates.length) {
+        currentIdx = dates.length-1; subFrame=0; isPlaying=false;
+        document.getElementById('playBtn').textContent='\u25BA Play'; break;
+      }
+    }
+  }
+  lastTs = ts;
+  render(currentIdx, subFrame);
+  updateUI();
+  autoScroll(currentIdx, subFrame);
+  if (isPlaying) rafId = requestAnimationFrame(animate);
+}
+
+// ── Team selection ─────────────────────────────────────────────
+function selectTeam(name) {
+  selectedTeam = (selectedTeam === name) ? null : name;
+  updateSelectedChip();
+  render(currentIdx, subFrame);
+}
+
+function updateSelectedChip() {
+  const chip = document.getElementById('selectedChip');
+  if (!selectedTeam) {
+    chip.style.display = 'none';
+    return;
+  }
+  chip.style.display = 'flex';
+  document.getElementById('selectedDot').style.background = TEAMS[selectedTeam].color;
+  document.getElementById('selectedName').textContent = TEAMS[selectedTeam].abbr + ' ' + selectedTeam;
+  chip.style.borderColor = TEAMS[selectedTeam].color + '44';
+}
+
+// Click on main canvas: find closest team dot
+mainCanvas.addEventListener('click', (e) => {
+  // e.offsetX is canvas-relative (correct even in scrolled container)
+  const cx = e.offsetX, cy = e.offsetY;
+  let closest = null, bestDist = 22;
+  const i = Math.min(currentIdx, dates.length-1);
+  for (const name of TEAM_NAMES) {
+    const [tx, ty] = getTeamXY(name, currentIdx, subFrame);
+    const d = Math.hypot(cx-tx, cy-ty);
+    if (d < bestDist) { bestDist=d; closest=name; }
+  }
+  // If we didn't click a dot, also check trail proximity
+  if (!closest) {
+    for (const name of TEAM_NAMES) {
+      const h = rankHistory[name];
+      for (let ii=Math.max(0,i-5); ii<=i; ii++) {
+        const tx = dateToX(dates[ii]), ty = rankToY(h[ii]);
+        const d = Math.hypot(cx-tx, cy-ty);
+        if (d < bestDist) { bestDist=d; closest=name; }
+      }
+    }
+  }
+  if (closest) { selectTeam(closest); }
+  else { selectedTeam=null; updateSelectedChip(); render(currentIdx,subFrame); }
+});
+
+// Click on right panel: find team by Y position
+rightCanvas.addEventListener('click', (e) => {
+  const cy = e.offsetY;
+  const i = Math.min(currentIdx, dates.length-1);
+  let closest = null, bestDist = LANE_H;
+  for (const name of TEAM_NAMES) {
+    const rank = rankHistory[name][i]||32;
+    const d = Math.abs(cy - rankToY(rank));
+    if (d < bestDist) { bestDist=d; closest=name; }
+  }
+  if (closest) selectTeam(closest);
+});
+
+// Deselect via chip
+document.getElementById('selectedChip').addEventListener('click', () => {
+  selectedTeam=null; updateSelectedChip(); render(currentIdx,subFrame);
+});
+
+// ── UI ─────────────────────────────────────────────────────────
+function fmtDate(d) {
+  const [y,m,day] = d.split('-');
+  const M=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  return M[+m-1] + ' ' + +day + ', ' + y;
+}
+
+function updateUI() {
+  document.getElementById('scrubber').value = currentIdx;
+  document.getElementById('dateDisplay').textContent =
+    currentIdx < dates.length ? fmtDate(dates[currentIdx]) : '\u2014';
+}
+
+document.getElementById('playBtn').addEventListener('click', () => {
+  isPlaying = !isPlaying;
+  document.getElementById('playBtn').textContent = isPlaying ? '\u23F8 Pause' : '\u25BA Play';
+  if (isPlaying) {
+    if (currentIdx >= dates.length-1) { currentIdx=0; subFrame=0; }
+    lastTs=null; rafId=requestAnimationFrame(animate);
+  } else if (rafId) cancelAnimationFrame(rafId);
+});
+
+document.getElementById('resetBtn').addEventListener('click', () => {
+  isPlaying=false; if (rafId) cancelAnimationFrame(rafId);
+  document.getElementById('playBtn').textContent='\u25BA Play';
+  currentIdx=0; subFrame=0; lastTs=null;
+  document.getElementById('scroll-area').scrollLeft=0;
+  render(0); updateUI();
+});
+
+document.getElementById('scrubber').addEventListener('input', e => {
+  currentIdx=+e.target.value; subFrame=0; render(currentIdx); updateUI();
+});
+
+// ── Init ───────────────────────────────────────────────────────
+buildTimeline();
+document.getElementById('scrubber').max = dates.length-1;
+setupLayout();
+render(0);
+updateUI();
+</script>
+</body>
+</html>
